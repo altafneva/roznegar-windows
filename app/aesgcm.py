@@ -9,6 +9,9 @@ try:  # pragma: no cover - depends on what is installed
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM as _FastGCM
 except Exception:  # noqa: BLE001
     _FastGCM = None
+import os as _os
+if _os.environ.get("ROZNEGAR_PURE_GCM"):      # tests: force the built-in version
+    _FastGCM = None
 
 
 class InvalidTag(Exception):

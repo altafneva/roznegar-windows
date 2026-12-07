@@ -152,3 +152,29 @@ def left_button_down():
     except Exception:  # noqa: BLE001
         return None
 
+
+
+FIREWALL_RULE = "Roznegar phone sync"
+
+
+def firewall_commands(port: int, program: str = "") -> str:
+    """netsh commands that let the phone reach the sync server on the local network (any network profile, local subnet only).
+    When the app runs as Roznegar.exe, Windows' own block rules for it (made when its firewall question was cancelled) are removed first."""
+    cmds = [f'netsh advfirewall firewall delete rule name="{FIREWALL_RULE}"']
+    prog = ""
+    if program and program.lower().endswith("roznegar.exe"):
+        cmds.append(f'netsh advfirewall firewall delete rule name=all dir=in program="{program}"')
+        prog = f' program="{program}"'     # a rule for the program also stops Windows asking again
+    cmds.append(f'netsh advfirewall firewall add rule name="{FIREWALL_RULE}" dir=in action=allow{prog} protocol=TCP '
+                f'localport={int(port)} remoteip=localsubnet profile=any')
+    return " & ".join(cmds)
+
+
+def allow_through_firewall(port: int, program: str = "") -> bool:
+    """Asks Windows (UAC prompt) to add the firewall rule. False if not on Windows or the user said no."""
+    if not IS_WIN:
+        return False
+    import ctypes
+    args = "/c " + firewall_commands(port, program)
+    r = ctypes.windll.shell32.ShellExecuteW(None, "runas", "cmd.exe", args, None, 0)
+    return int(r) > 32

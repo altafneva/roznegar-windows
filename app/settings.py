@@ -1,6 +1,6 @@
 import json
 import os
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Optional
 
@@ -56,6 +56,9 @@ class Settings:
     tile_size: str = "large"           # large (96 px) | xlarge (256 px)
     tile_x: Optional[int] = None       # where the tile sits (the full calendar keeps its own x / y)
     tile_y: Optional[int] = None
+    sync_enabled: bool = False         # Wi-Fi sync with the phone app (server on this PC)
+    sync_pc_id: str = ""               # random id of this PC, made once
+    sync_phones: list = field(default_factory=list)   # paired phones: [{id, name, key (base64), last (epoch ms)}]
     x: Optional[int] = None
     y: Optional[int] = None
 
@@ -76,6 +79,10 @@ class SettingsStore:
             if k in names:
                 setattr(self.data, k, v)
         d = self.data
+        if not isinstance(d.sync_phones, list):
+            d.sync_phones = []
+        if not isinstance(d.sync_pc_id, str):
+            d.sync_pc_id = ""
         if d.wall_theme_mode not in ("auto", "dark", "light"):
             d.wall_theme_mode = "auto"
         if "corner_radius" not in raw and raw.get("square_corners"):

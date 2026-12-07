@@ -14,6 +14,7 @@ from .dialogs import NoteDialog, NotesManager, SettingsDialog, not_interested
 from .hotkey import GlobalHotkey
 from .i18n import tr
 from .notes import NoteStore
+from .phonesync import PhoneSync
 from .reminder import ReminderPopup
 from .settings import SettingsStore
 from .review import ReviewDialog
@@ -110,6 +111,11 @@ class Controller(QObject):
         self._sync_timer.timeout.connect(self._check_sync)
         self._sync_timer.start(15_000)
 
+        # Wi-Fi sync with the phone app (only runs when switched on in Settings)
+        self.phonesync = PhoneSync(self.ss, self.store, parent=self)
+        self.phonesync.notesChanged.connect(self._phone_changed_notes)
+        self.phonesync.apply()
+
         w.show()
         QTimer.singleShot(1500, self.check_reminders)      # also shows reminders missed while the app was closed
 
@@ -131,6 +137,16 @@ class Controller(QObject):
         self.store.set_path(self._notes_path())
         self.store.backup()
         self.widget.refresh()
+
+    def _phone_changed_notes(self):
+        """A phone sync changed the notes: redraw and look at reminders again (soon, not inside the sync call)."""
+        QTimer.singleShot(0, self._after_phone_sync)
+
+    def _after_phone_sync(self):
+        self.widget.refresh()
+        if self._manager_dlg is not None:
+            self._manager_dlg.reload()
+        QTimer.singleShot(300, self.check_reminders)
 
     def _check_sync(self):
         if self.store.check_external():
@@ -348,6 +364,7 @@ class Controller(QObject):
         self.widget._closing = True
         self.ss.save()
         self.hotkey.shutdown()
+        self.phonesync.stop()
         if self.tray:
             self.tray.hide()
         self.app.quit()

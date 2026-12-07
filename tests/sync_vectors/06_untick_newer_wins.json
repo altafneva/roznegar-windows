@@ -1,0 +1,117 @@
+{
+ "name": "untick_newer_wins",
+ "description": "",
+ "a": {
+  "version": 3,
+  "notes": [
+   {
+    "id": "x",
+    "text": "t",
+    "greg": "2026-12-07",
+    "rule": {
+     "kind": "none",
+     "n": 1,
+     "end": "never"
+    },
+    "color": "",
+    "highlight": "dot",
+    "items": [
+     "a",
+     "b"
+    ],
+    "ticks": {
+     "2026-12-07": [
+      0,
+      1
+     ]
+    },
+    "done_dates": [
+     "2026-12-07"
+    ],
+    "skipped": [],
+    "dropped": false,
+    "rtime": "",
+    "rstate": {},
+    "created": "2026-11-01T08:00:00.000Z",
+    "updated": "2026-12-01T10:00:00.000Z",
+    "day_updated": {
+     "2026-12-07": "2026-12-06T09:00:00.000Z"
+    }
+   }
+  ],
+  "deleted": {}
+ },
+ "b": {
+  "version": 3,
+  "notes": [
+   {
+    "id": "x",
+    "text": "t",
+    "greg": "2026-12-07",
+    "rule": {
+     "kind": "none",
+     "n": 1,
+     "end": "never"
+    },
+    "color": "",
+    "highlight": "dot",
+    "items": [
+     "a",
+     "b"
+    ],
+    "ticks": {
+     "2026-12-07": []
+    },
+    "done_dates": [],
+    "skipped": [],
+    "dropped": false,
+    "rtime": "",
+    "rstate": {},
+    "created": "2026-11-01T08:00:00.000Z",
+    "updated": "2026-12-01T10:00:00.000Z",
+    "day_updated": {
+     "2026-12-07": "2026-12-06T10:00:00.000Z"
+    }
+   }
+  ],
+  "deleted": {}
+ },
+ "last_sync": 0,
+ "make_conflicts": false,
+ "now": 1796644800000,
+ "expected": {
+  "version": 3,
+  "notes": [
+   {
+    "id": "x",
+    "text": "t",
+    "greg": "2026-12-07",
+    "rule": {
+     "kind": "none",
+     "n": 1,
+     "end": "never"
+    },
+    "color": "",
+    "highlight": "dot",
+    "items": [
+     "a",
+     "b"
+    ],
+    "ticks": {
+     "2026-12-07": []
+    },
+    "done_dates": [],
+    "skipped": [],
+    "dropped": false,
+    "rtime": "",
+    "rstate": {},
+    "created": "2026-11-01T08:00:00.000Z",
+    "updated": "2026-12-01T10:00:00.000Z",
+    "day_updated": {
+     "2026-12-07": "2026-12-06T10:00:00.000Z"
+    }
+   }
+  ],
+  "deleted": {}
+ }
+}

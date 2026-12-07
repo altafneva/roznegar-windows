@@ -126,7 +126,7 @@ class _Job:
 
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = False      # on Windows SO_REUSEADDR would let two programs share the port silently
+    allow_reuse_address = os.name != "nt"   # on Windows SO_REUSEADDR would let two programs share the port silently
     request_queue_size = 8
 
     def server_bind(self):
