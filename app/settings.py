@@ -1,0 +1,105 @@
+import json
+import os
+from dataclasses import asdict, dataclass, fields
+from pathlib import Path
+from typing import Optional
+
+
+@dataclass
+class Settings:
+    theme: str = "dark_glass"          # dark_glass | light_glass | dark_solid | light_solid
+    accent: str = "#F5B700"
+    accent_follow: Optional[bool] = None   # accent colour follows the wallpaper; None = on for the wallpaper themes only
+    note_color: str = "#4DD0E1"
+    highlight_notes: bool = True       # master switch for marking days that have notes
+    default_highlight: str = "dot"     # highlight style given to new notes: none | dot | full
+    glass_strength: int = 55           # 0..100
+    scale: int = 100                   # percent, 40..160
+    show_today_card: bool = True
+    mark_today: bool = True
+    always_on_bottom: bool = True
+    locked: bool = False
+    hijri_adjust: int = 0              # -2..+2 days
+    autostart: bool = False
+    language: str = "fa"               # fa | en : interface language
+    primary_cal: str = "solar"         # solar | gregorian | hijri : which calendar is the big/main one
+    bg_opacity: int = 100              # % : opacity of the panel background only (text stays sharp)
+    widget_opacity: int = 100          # % : opacity of the whole widget (30..100)
+    hotkey: str = "Ctrl+Alt+C"         # global show/hide shortcut ("" = off)
+    data_folder: str = ""              # folder with notes.json (kept in sync by a sync service); "" = default
+    reminders: bool = True
+    show_prayer: bool = False          # prayer-times strip under the date card
+    prayer_city: int = 0               # index into prayer.CITIES; -1 = custom location below
+    prayer_method: str = "tehran"      # key of prayer.METHODS
+    prayer_custom_name: str = ""
+    prayer_lat: float = 28.6139
+    prayer_lng: float = 77.2090
+    prayer_tz: float = 5.5
+    prayer_asr: bool = False           # also show Asr in the strip
+    prayer_isha: bool = False          # also show Isha in the strip
+    prayer_hanafi: bool = False        # Asr by the Hanafi rule (shadow = 2x)
+    show_cal_solar: bool = True        # small dates of the other calendars (the main calendar is always shown)
+    show_cal_gregorian: bool = True
+    show_cal_hijri: bool = True
+    ui_theme: str = "light"           # look of dialogs: light | dark | system
+    autohide: bool = False             # slide off the screen edge, come back when the mouse touches that edge
+    hide_delay: float = 1.0            # seconds after the mouse leaves before an auto-hidden widget slides away
+    edge_line: bool = True             # thin line at the screen edge while the widget is auto-hidden
+    position: str = "custom"           # top | center | bottom (automatic, on pos_side) | custom (where the user dragged it)
+    pos_side: str = "right"            # left | right edge for the automatic positions
+    last_preset: str = "top"           # the automatic position "Reset position" goes back to
+    square_corners: bool = False       # (old setting, replaced by corner_radius)
+    corner_radius: int = 28            # 0 (square) .. 30
+    wall_theme_mode: str = "auto"      # wallpaper-colour themes: auto | dark | light
+    full_height: bool = False          # stretch from the top of the screen down to the taskbar
+    tile_mode: bool = False            # show a small tile that grows into the full calendar when the mouse rests on it
+    tile_size: str = "large"           # large (96 px) | xlarge (256 px)
+    tile_x: Optional[int] = None       # where the tile sits (the full calendar keeps its own x / y)
+    tile_y: Optional[int] = None
+    x: Optional[int] = None
+    y: Optional[int] = None
+
+
+class SettingsStore:
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self.data = Settings()
+        self.load()
+
+    def load(self):
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+        except Exception:
+            return
+        names = {f.name for f in fields(Settings)}
+        for k, v in raw.items():
+            if k in names:
+                setattr(self.data, k, v)
+        d = self.data
+        if d.wall_theme_mode not in ("auto", "dark", "light"):
+            d.wall_theme_mode = "auto"
+        if "corner_radius" not in raw and raw.get("square_corners"):
+            d.corner_radius = 0
+        try:
+            d.corner_radius = max(0, min(30, int(d.corner_radius)))
+        except (TypeError, ValueError):
+            d.corner_radius = 28
+        if d.position not in ("top", "center", "bottom", "custom"):
+            d.position = "custom"
+        if d.last_preset not in ("top", "center", "bottom"):
+            d.last_preset = "top"
+        if d.tile_size not in ("large", "xlarge"):
+            d.tile_size = "large"
+        if d.tile_mode and d.autohide:
+            d.autohide = False               # the two modes exclude each other
+        if d.pos_side not in ("left", "right"):
+            d.pos_side = "right"
+        try:
+            d.hide_delay = max(0.0, min(5.0, float(d.hide_delay)))
+        except (TypeError, ValueError):
+            d.hide_delay = 1.0
+
+    def save(self):
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(asdict(self.data), ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, self.path)

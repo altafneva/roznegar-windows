@@ -1,0 +1,80 @@
+"""Islamic (Hijri lunar) dates.
+
+Iran's official lunar dates depend on moon sighting.  For the Iranian year 1405
+(2026-03-21 .. 2027-03-20) the month starts below were cross-checked against the
+published official calendar.  Outside that range an arithmetic calendar is used,
+shifted so that it agrees with the table where the table ends.  Use the
+"adjust" setting to move all lunar dates by -2..+2 days if needed.
+"""
+from bisect import bisect_right
+from datetime import date, timedelta
+
+# (Gregorian date of the 1st of the lunar month, hijri year, hijri month)
+TABLE = [
+    (date(2026, 3, 21), 1447, 10),   # Shawwal
+    (date(2026, 4, 19), 1447, 11),   # Dhu al-Qa'dah
+    (date(2026, 5, 18), 1447, 12),   # Dhu al-Hijjah
+    (date(2026, 6, 16), 1448, 1),    # Muharram
+    (date(2026, 7, 16), 1448, 2),    # Safar
+    (date(2026, 8, 14), 1448, 3),    # Rabi I
+    (date(2026, 9, 13), 1448, 4),    # Rabi II
+    (date(2026, 10, 12), 1448, 5),   # Jumada I
+    (date(2026, 11, 11), 1448, 6),   # Jumada II
+    (date(2026, 12, 11), 1448, 7),   # Rajab
+    (date(2027, 1, 10), 1448, 8),    # Shaban
+    (date(2027, 2, 8), 1448, 9),     # Ramadan
+    (date(2027, 3, 10), 1448, 10),   # Shawwal
+]
+_STARTS = [t[0] for t in TABLE]
+# Day 29 of the last month is certain; after that the arithmetic calendar takes over.
+TABLE_FIRST = TABLE[0][0]
+TABLE_LAST = TABLE[-1][0] + timedelta(days=28)
+
+
+def _tabular(d: date):
+    """Arithmetic (civil) Islamic calendar -> (year, month, day)."""
+    jd = d.toordinal() + 1721425
+    l = jd - 1948440 + 10632
+    n = (l - 1) // 10631
+    l = l - 10631 * n + 354
+    j = ((10985 - l) // 5316) * ((50 * l) // 17719) + (l // 5670) * ((43 * l) // 15238)
+    l = (l - ((30 - j) // 15) * ((17719 * j) // 50)
+         - (j // 16) * ((15238 * j) // 43) + 29)
+    m = (24 * l) // 709
+    day = l - (709 * m) // 24
+    y = 30 * n + j - 30
+    return y, m, day
+
+
+def _calibration() -> int:
+    ref_date, ref_y, ref_m = TABLE[-1]
+    for k in (0, 1, -1, 2, -2, 3, -3):
+        if _tabular(ref_date + timedelta(days=k)) == (ref_y, ref_m, 1):
+            return k
+    return 0
+
+
+_K = _calibration()
+
+
+def _lookup(d: date):
+    if TABLE_FIRST <= d <= TABLE_LAST:
+        i = bisect_right(_STARTS, d) - 1
+        start, y, m = TABLE[i]
+        return y, m, (d - start).days + 1
+    return _tabular(d + timedelta(days=_K))
+
+
+def hijri_for(d: date, adjust: int = 0):
+    """Return (year, month, day) of the lunar date for Gregorian date d."""
+    return _lookup(d + timedelta(days=adjust))
+
+
+def hijri_to_date(y: int, m: int, d: int, adjust: int = 0):
+    """Inverse of hijri_for: Gregorian date of a lunar date, or None if it does not exist."""
+    est = date(622, 7, 19) + timedelta(days=round((y - 1) * 354.3667 + (m - 1) * 29.5306 + (d - 1)))
+    for k in sorted(range(-45, 46), key=abs):
+        c = est + timedelta(days=k)
+        if hijri_for(c, adjust) == (y, m, d):
+            return c
+    return None

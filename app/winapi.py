@@ -1,0 +1,154 @@
+"""Windows helpers: reading the current wallpaper (for the glass look) and start-with-Windows. No-ops elsewhere."""
+import sys
+
+IS_WIN = sys.platform == "win32"
+
+SPI_SETDESKWALLPAPER = 0x0014
+SPI_GETDESKWALLPAPER = 0x0073
+SPIF_UPDATEINIFILE = 0x01
+SPIF_SENDCHANGE = 0x02
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+APP_NAME = "Roznegar"
+OLD_APP_NAME = "IranCalendarWidget"
+
+
+def get_current_wallpaper() -> str:
+    if not IS_WIN:
+        return ""
+    import ctypes
+    buf = ctypes.create_unicode_buffer(520)
+    ctypes.windll.user32.SystemParametersInfoW(SPI_GETDESKWALLPAPER, 520, buf, 0)
+    return buf.value
+
+
+def set_autostart(enable: bool, command: str) -> bool:
+    if not IS_WIN:
+        return False
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0,
+                            winreg.KEY_SET_VALUE | winreg.KEY_QUERY_VALUE) as k:
+            try:                      # remove the entry of the older, renamed version
+                winreg.DeleteValue(k, OLD_APP_NAME)
+            except FileNotFoundError:
+                pass
+            if enable:
+                winreg.SetValueEx(k, APP_NAME, 0, winreg.REG_SZ, command)
+            else:
+                try:
+                    winreg.DeleteValue(k, APP_NAME)
+                except FileNotFoundError:
+                    pass
+        return True
+    except OSError:
+        return False
+
+
+def keep_visible(hwnd: int, bottom: bool) -> None:
+    """If "Show desktop" (Win+D) minimised/cloaked the widget, bring it back without stealing focus."""
+    if not IS_WIN:
+        return
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    h = wintypes.HWND(hwnd)
+    cloaked = ctypes.c_int(0)
+    try:
+        ctypes.windll.dwmapi.DwmGetWindowAttribute(h, 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+    except Exception:  # noqa: BLE001
+        pass
+    if u.IsIconic(h) or not u.IsWindowVisible(h) or cloaked.value:
+        u.ShowWindow(h, 4)                                   # SW_SHOWNOACTIVATE
+        # HWND_BOTTOM = 1, HWND_TOPMOST = -1; NOSIZE|NOMOVE|NOACTIVATE|SHOWWINDOW
+        u.SetWindowPos(h, wintypes.HWND(1 if bottom else -1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040)
+
+
+def attach_to_desktop(hwnd: int) -> bool:
+    """Make the desktop (Progman) the *owner* of the widget window. Owned windows are not minimised by
+    "Show desktop" (Win+D) and stay above the wallpaper/icons. Returns True if the owner is set."""
+    if not IS_WIN:
+        return False
+    try:
+        from ctypes import wintypes
+        u = _user32()
+        prog = u.FindWindowW("Progman", None)
+        if not prog:
+            return False
+        GWLP_HWNDPARENT = -8
+        if u.GetWindowLongPtrW(wintypes.HWND(hwnd), GWLP_HWNDPARENT) != prog:
+            u.SetWindowLongPtrW(wintypes.HWND(hwnd), GWLP_HWNDPARENT, prog)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def set_dark_titlebar(hwnd: int, dark: bool) -> None:
+    """Dark / light caption of a window (Windows 10 1809+ / 11)."""
+    if not IS_WIN:
+        return
+    import ctypes
+    val = ctypes.c_int(1 if dark else 0)
+    for attr in (20, 19):                    # DWMWA_USE_IMMERSIVE_DARK_MODE (new / old value)
+        try:
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), attr, ctypes.byref(val), ctypes.sizeof(val))
+        except Exception:  # noqa: BLE001
+            pass
+
+
+_U32 = None
+
+
+def _user32():
+    """user32 with the function signatures set up once (they used to be set on every call, many times a second)."""
+    global _U32
+    if _U32 is None:
+        import ctypes
+        from ctypes import wintypes
+        u = ctypes.windll.user32
+        u.WindowFromPoint.argtypes = [wintypes.POINT]
+        u.WindowFromPoint.restype = wintypes.HWND
+        u.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+        u.GetAncestor.restype = wintypes.HWND
+        u.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+        u.FindWindowW.restype = wintypes.HWND
+        u.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
+        u.GetWindowLongPtrW.restype = ctypes.c_void_p
+        u.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
+        u.SetWindowLongPtrW.restype = ctypes.c_void_p
+        _U32 = u
+    return _U32
+
+
+def window_under_cursor(hwnd: int) -> bool:
+    """True if `hwnd` is the top-level window directly under the mouse pointer (not covered by another program's
+    window). Used so a tile hidden behind other windows does not open when the mouse passes over that spot."""
+    if not IS_WIN:
+        return True
+    try:
+        import ctypes
+        from ctypes import wintypes
+        u = _user32()
+        pt = wintypes.POINT()
+        if not u.GetCursorPos(ctypes.byref(pt)):
+            return True
+        h = u.WindowFromPoint(pt)
+        if not h:
+            return True
+        root = u.GetAncestor(h, 2)                   # GA_ROOT
+        return int(root or h) == int(hwnd)
+    except Exception:  # noqa: BLE001 - when in doubt, behave as if it is under the pointer
+        return True
+
+
+def left_button_down():
+    """Is the primary mouse button held down right now, asked from Windows itself (None on other systems).
+    Qt can miss the button's release after a window drag started with startSystemMove, so it is not used here."""
+    if not IS_WIN:
+        return None
+    try:
+        u = _user32()
+        vk = 0x02 if u.GetSystemMetrics(23) else 0x01         # SM_SWAPBUTTON -> VK_RBUTTON, else VK_LBUTTON
+        return bool(u.GetAsyncKeyState(vk) & 0x8000)
+    except Exception:  # noqa: BLE001
+        return None
+

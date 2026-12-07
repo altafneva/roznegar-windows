@@ -1,0 +1,1754 @@
+"""The desktop widget (frameless, draggable, frosted-glass look)."""
+from __future__ import annotations
+
+import os
+import time
+from datetime import date, datetime, timedelta
+
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (QAction, QColor, QCursor, QFont, QFontMetrics, QImage, QPainter,
+                           QPainterPath, QPen, QPixmap)
+from PySide6.QtWidgets import (QDialog, QApplication, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene,
+                               QMenu, QWidget)
+
+from dataclasses import dataclass
+
+from . import calview, holidays, i18n, jalali, prayer, winapi
+from .edgeline import EdgeLine
+from .hijri import hijri_for
+from .repeat import age_on
+from . import themes
+from .themes import THEMES
+from .i18n import is_fa, layout_dir, tr
+from .util import GREG_MONTHS, fa, sat_index, week_col, week_head, weekday_full, weekday_short
+
+FAMILY = "Vazirmatn"
+BASE_W = 560
+PAD = 26
+RH = 62            # grid row height
+RADIUS = 28
+MAX_EVENT_LINES = 8
+EVENT_LH = 25
+TILE_SMALL, TILE_BIG = 96, 256          # tile mode sizes (Explorer's "large" / "extra large" icons)
+TILE_DWELL = 0.15                       # seconds the mouse must rest on the tile before it opens
+
+
+
+def _smooth(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * (3 - 2 * t)
+
+
+def _ease_out(t):
+    t = max(0.0, min(1.0, t))
+    return 1 - (1 - t) ** 3
+
+
+def _ease_in_out(t):
+    t = max(0.0, min(1.0, t))
+    return 4 * t * t * t if t < 0.5 else 1 - ((-2 * t + 2) ** 3) / 2
+
+
+@dataclass
+class Ev:
+    d: date
+    kind: str              # holiday | note
+    text: str
+    color: str = ""        # hex, notes only
+    done: bool = False
+    note_id: str = ""
+
+
+def qcolor(t, alpha=None) -> QColor:
+    c = QColor(t[0], t[1], t[2], t[3] if len(t) > 3 else 255)
+    if alpha is not None:
+        c.setAlpha(int(alpha))
+    return c
+
+
+def hexcolor(h: str, alpha: int = 255) -> QColor:
+    c = QColor(h)
+    if not c.isValid():
+        c = QColor("#F5B700")
+    c.setAlpha(alpha)
+    return c
+
+
+def _blur(img: QImage, radius: float) -> QImage:
+    scene = QGraphicsScene()
+    item = QGraphicsPixmapItem(QPixmap.fromImage(img))
+    eff = QGraphicsBlurEffect()
+    eff.setBlurRadius(radius)
+    eff.setBlurHints(QGraphicsBlurEffect.BlurHint.QualityHint)
+    item.setGraphicsEffect(eff)
+    scene.addItem(item)
+    out = QImage(img.size(), QImage.Format.Format_ARGB32_Premultiplied)
+    out.fill(Qt.GlobalColor.transparent)
+    p = QPainter(out)
+    scene.render(p, QRectF(out.rect()), QRectF(img.rect()))
+    p.end()
+    return out
+
+
+_FONTS = {}
+
+
+def make_font(px: int, weight=QFont.Weight.Normal) -> QFont:
+    """A font of the widget's family (made once per size/weight; a copy is returned, as callers may change it)."""
+    k = (px, weight)
+    f = _FONTS.get(k)
+    if f is None:
+        f = _FONTS[k] = _new_font(px, weight)
+    return QFont(f)
+
+
+def _new_font(px, weight):
+    f = QFont(FAMILY)
+    f.setPixelSize(px)
+    f.setWeight(weight)
+    f.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
+    return f
+
+
+class CalendarWidget(QWidget):
+    settingsRequested = Signal()
+    notesManagerRequested = Signal()
+    quitRequested = Signal()
+    dayClicked = Signal(object)          # datetime.date
+    yearViewRequested = Signal()
+    dateToolsRequested = Signal(int)     # 0 = converter, 1 = days between
+    searchRequested = Signal()
+    wallpaperColorChanged = Signal()     # the wallpaper's colours were (re)read
+    weeklyReviewRequested = Signal()
+    exportRequested = Signal()
+
+    def __init__(self, settings_store, note_store):
+        super().__init__(None)
+        self.ss = settings_store
+        self.store = note_store
+        self.today = date.today()
+        self.sel = self.today                 # the day shown in the top card
+        self.user_hidden = False
+        self._closing = False
+        self._view_cal = self.s.primary_cal
+        self.vy, self.vm, _ = calview.ymd(self.cal, self.today, self.s.hijri_adjust)
+
+        self._cells = []          # (QRectF, date)
+        self._ev_rects = []       # (QRectF, date)
+        self._nav = {}            # name -> QRectF
+        self._hover = None
+        self._press_pos = None
+        self._press_date = None
+        self._cover = None
+        self._cover_key = None
+        self._glass = None
+        self._glass_key = None
+        self._sys_wall = ""
+        # tile mode: a small tile that grows into the full calendar (see the "tile mode" section below)
+        self._tile_pos = None            # top-left of the tile on the screen
+        self._anc = (1, 0)               # corner the calendar grows from: (0 = left / 1 = right, 0 = top / 1 = bottom)
+        self._tk = 1.0                   # 0 = tile ... 1 = full calendar (while animating: in between)
+        self._tk_target = 1.0
+        self._tk_from = 1.0
+        self._tk_t0 = 0.0
+        self._tk_dur = 0.3
+        self._tile_moving = False
+        self._tile_press = None
+        self._t_hover = None
+        self._t_away = None
+        self._t_open_at = 0.0
+        self._full_w = self._full_h = 0
+        self._coff = QPointF(0, 0)       # where the full calendar's top-left lies inside the window while it grows
+        self._anim_rect = None           # tile animation: the visible shape (screen coords); the window stays put
+        # the calendar drawn once into a picture; repaints (hover, animation) copy it instead of redrawing it all
+        self._layer_gen = 0
+        self._layer_key = None
+        self._layer_pm = None
+        self._layer_data = ([], [], {})
+        self._in_layer = False
+        self._tile_px_last = 0
+        self._tile_active = self._tile_on()
+        if self._tile_active:
+            self._tk = self._tk_target = 0.0
+
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setMouseTracking(True)
+        self.setWindowTitle(tr("روزنگار", "Roznegar"))
+        self._apply_flags(first=True)
+        self._ah_shown = 1.0
+        self.setWindowOpacity(max(0.3, min(1.0, self.s.widget_opacity / 100.0)))
+        self.relayout()
+        self._place_initial()
+
+        self._ah_home = self.pos()                 # where the widget sits when shown (auto-hide slides it from/to the edge)
+        self._ah_shown = 1.0
+        self._ah_target = 1.0
+        self._ah_moving = False
+        self._ah_away = None
+        self._ah_from = 1.0
+        self._ah_t0 = 0.0
+        self._ah_dur = 0.34
+        self._drag_started = False
+        self._line = EdgeLine()
+        self._ah_anim = QTimer(self)
+        self._ah_anim.setTimerType(Qt.TimerType.PreciseTimer)
+        self._ah_anim.setInterval(16)            # ~60 frames a second (Windows timers tick about every 15.6 ms)
+        self._ah_anim.timeout.connect(self._ah_step)
+        self._ah_poll = QTimer(self)
+        self._ah_poll.setInterval(100)
+        self._ah_poll.timeout.connect(self._ah_check)
+        if self._ah_active():                      # only needed while auto-hide is on
+            self._ah_poll.start()
+        self._tile_anim = QTimer(self)
+        self._tile_anim.setTimerType(Qt.TimerType.PreciseTimer)
+        self._tile_anim.setInterval(16)
+        self._tile_anim.timeout.connect(self._tile_step)
+        self._tile_poll = QTimer(self)
+        self._tile_poll.setInterval(30)
+        self._tile_poll.timeout.connect(self._tile_check)
+        if self._tile_active:
+            self._tile_poll.start()
+        self.apply_position(save=False)
+
+        self._alive = QTimer(self)                 # brings the widget back after "Show desktop"
+        self._alive.timeout.connect(self._keep_alive)
+        self._alive.start(400)
+        self._tick = QTimer(self)
+        self._tick.timeout.connect(self._on_tick)
+        self._tick.start(30_000)
+        self._wall_poll = QTimer(self)               # safety net: notices a new wallpaper even if Windows sends no message
+        self._wall_poll.timeout.connect(self._check_wallpaper)
+        self._wall_poll.start(30_000)              # Windows announces changes; this is only a fallback
+        self._save_pos_timer = QTimer(self)
+        self._save_pos_timer.setSingleShot(True)
+        self._save_pos_timer.timeout.connect(self._save_position)
+        self._glass_timer = QTimer(self)
+        self._glass_timer.setSingleShot(True)
+        self._glass_timer.timeout.connect(self._invalidate_glass)
+
+    # ------------------------------------------------------------------ helpers
+    @property
+    def s(self):
+        return self.ss.data
+
+    @property
+    def theme(self):
+        if self.s.theme.startswith("wall_"):
+            self._wall_color()
+        return themes.resolve(self.s.theme, getattr(self.s, "wall_theme_mode", "auto"))
+
+    def _wall_color(self):
+        """Main colour of the desktop wallpaper (worked out once per wallpaper file). The file is only looked at again
+        after the wallpaper changed or the settings were applied (it used to be checked many times per repaint)."""
+        if not getattr(self, "_wall_dirty", True):
+            return
+        self._wall_dirty = False
+        path = self._wallpaper_path()
+        try:
+            key = (path, os.path.getmtime(path)) if path else None
+        except OSError:
+            key = None
+        if key != getattr(self, "_wallc_key", 0):
+            self._wallc_key = key
+            rgb = acc = None
+            if key:
+                img = QImage(path)
+                if not img.isNull():
+                    rgb, acc = themes.palette(img)
+            themes.set_wallpaper_color(rgb, acc)
+            QTimer.singleShot(0, self.wallpaperColorChanged.emit)   # dialogs, tray icon: take the new accent
+
+    @property
+    def cal(self) -> str:
+        return self.s.primary_cal if self.s.primary_cal in calview.CALS else "solar"
+
+    @property
+    def mirror(self) -> bool:
+        """English interface: the whole layout runs left-to-right."""
+        return not is_fa()
+
+    def mr(self, r: QRectF) -> QRectF:
+        return QRectF(BASE_W - r.right(), r.y(), r.width(), r.height()) if self.mirror else r
+
+    def mx(self, x: float) -> float:
+        return BASE_W - x if self.mirror else x
+
+    @property
+    def sc(self) -> float:
+        return max(0.4, min(1.6, self.s.scale / 100.0))
+
+    def _apply_flags(self, first=False):
+        flags = Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool
+        flags |= (Qt.WindowType.WindowStaysOnBottomHint if self.s.always_on_bottom
+                  else Qt.WindowType.WindowStaysOnTopHint)
+        was_visible = self.isVisible()
+        self.setWindowFlags(flags)
+        if was_visible and not first:
+            self.show()
+            if winapi.IS_WIN:
+                winapi.attach_to_desktop(int(self.winId()))
+
+    def _avail(self):
+        scr = self.screen() or QApplication.primaryScreen()
+        return scr.availableGeometry()     # the screen without the taskbar
+
+    # ------------------------------------------------------------------ auto-hide at the screen edge
+    def _ah_active(self):
+        return bool(getattr(self.s, "autohide", False)) and not self._tile_on()
+
+    def _ah_pos(self, shown):
+        a = self._avail()
+        hx, hy = self._ah_home.x(), self._ah_home.y()
+        if hx + self.width() / 2 < a.center().x():
+            hidden = a.left() - self.width() + 4
+        else:
+            hidden = a.right() + 1 - 4
+        return QPoint(round(hidden + (hx - hidden) * shown), hy)
+
+    def _ah_move(self):
+        if self._tile_on():
+            return
+        self._ah_moving = True
+        try:
+            self.move(self._ah_pos(self._ah_shown))
+        finally:
+            self._ah_moving = False
+
+    def _ah_step(self):
+        pr = (time.perf_counter() - self._ah_t0) / self._ah_dur
+        if pr >= 1.0:
+            self._ah_shown = self._ah_target
+            self._ah_anim.stop()
+        else:
+            e = _ease_out(pr) if self._ah_target > self._ah_from else _ease_in_out(pr)
+            self._ah_shown = self._ah_from + (self._ah_target - self._ah_from) * e
+        self._ah_move()
+        self._set_opacity()
+        if self._ah_shown <= 0.0 and self._ah_target <= 0.0:
+            self._show_line()
+
+    def _ah_set(self, target):
+        if self._ah_target != target:
+            self._ah_target = target
+            self._ah_from = self._ah_shown
+            self._ah_t0 = time.perf_counter()
+            self._ah_dur = 0.34 if target > self._ah_from else 0.42
+            if target > 0.0:
+                self._line.hide()
+            self._ah_anim.start()
+
+    def _set_opacity(self):
+        base = max(0.3, min(1.0, self.s.widget_opacity / 100.0))
+        fade = _smooth(min(1.0, self._ah_shown * 1.6)) if self._ah_active() else 1.0
+        self.setWindowOpacity(base * fade)
+
+    def _show_line(self):
+        if not (self.s.edge_line and self._ah_active()) or self._line.isVisible():
+            return
+        a = (self.screen() or QApplication.primaryScreen()).availableGeometry()
+        left_side = self._ah_home.x() + self.width() / 2 < a.center().x()
+        self._line.place(left_side, a, self._ah_home.y() + self.height() // 2)
+        self._line.show()
+
+    # ------------------------------------------------------------------ automatic positions
+    def _preset_pos(self, w=None, h=None, full=True):
+        a = self._avail()
+        w = self.width() if w is None else w
+        h = self.height() if h is None else h
+        m = 24
+        x = a.left() + m if self.s.pos_side == "left" else a.right() + 1 - w - m
+        if self.s.position == "top":
+            y = a.top() + m
+        elif self.s.position == "center":
+            y = a.top() + (a.height() - h) // 2
+        else:
+            y = a.bottom() + 1 - h - m
+        if full and getattr(self.s, "full_height", False):
+            y = a.top()
+        return QPoint(max(a.left(), x), max(a.top(), y))
+
+    def apply_position(self, save=True):
+        """Move to the chosen automatic position (top / center / bottom); 'custom' leaves the widget where it is."""
+        if self._tile_on():
+            self._tile_apply_position(save)
+            return
+        if self.s.position == "custom" or not hasattr(self, "_ah_home"):
+            return
+        self._ah_home = self._preset_pos()
+        self.s.x, self.s.y = self._ah_home.x(), self._ah_home.y()
+        self._ah_move()
+        self._glass_timer.start(60)
+        if save:
+            self.ss.save()
+
+    def _ah_check(self):
+        if not self._ah_active():
+            if self._ah_shown != 1.0 or self._ah_target != 1.0:
+                self._ah_target = 1.0
+                self._ah_anim.start()
+            return
+        if self.user_hidden or not self.isVisible():
+            return
+        cur = QCursor.pos()
+        a = (self.screen() or QApplication.primaryScreen()).geometry()
+        g = self.geometry()
+        left_side = self._ah_home.x() + self.width() / 2 < a.center().x()
+        on_edge = (a.top() <= cur.y() <= a.bottom() and g.top() <= cur.y() <= g.bottom() and
+                   (cur.x() <= a.left() + 1 if left_side else cur.x() >= a.right() - 1))
+        over = g.adjusted(-6, -6, 6, 6).contains(cur) and self._ah_shown > 0.6
+        dialog_open = any(w.isVisible() and isinstance(w, QDialog) for w in QApplication.topLevelWidgets())
+        if self._ah_shown < 0.6:
+            if on_edge or g.contains(cur):
+                self._ah_away = None
+                self._ah_set(1.0)
+        elif over or dialog_open or self._press_pos is not None:
+            self._ah_away = None
+        else:
+            if self._ah_away is None:
+                self._ah_away = time.monotonic()
+            elif time.monotonic() - self._ah_away > self.s.hide_delay:
+                self._ah_set(0.0)
+
+    def _fit_to_screen(self, snap_top=False):
+        """Keep the whole widget inside the visible screen area (and snap to the top in full-height mode)."""
+        if self._tile_on() or (self._ah_active() and getattr(self, "_ah_shown", 1.0) < 1.0):
+            return
+        a = self._avail()
+        x = min(max(self.x(), a.left()), max(a.left(), a.right() + 1 - self.width()))
+        y = a.top() if snap_top else min(max(self.y(), a.top()), max(a.top(), a.bottom() + 1 - self.height()))
+        if (x, y) != (self.x(), self.y()):
+            self.move(x, y)
+
+    def _place_initial(self):
+        if self._tile_on():
+            self._tile_load_pos()
+            self._tile_apply_geometry()
+            return
+        scr = QApplication.primaryScreen().availableGeometry()
+        if self.s.x is not None and self.s.y is not None:
+            x, y = self.s.x, self.s.y
+            # make sure it is still on a visible screen
+            ok = any(sc.availableGeometry().contains(x + 20, y + 20) for sc in QApplication.screens())
+            if ok:
+                self.move(x, y)
+                self._fit_to_screen(bool(getattr(self.s, "full_height", False)))
+                return
+        self.move(scr.right() - self.width() - 44, scr.top() + 34)
+
+    # ------------------------------------------------------------------ data
+    def _month(self):
+        """The viewed month's days, with each day's notes and holidays, worked out once and reused until the month,
+        the notes, the date or the language change (before, every repaint matched every note against every day)."""
+        adj = self.s.hijri_adjust
+        key = (self.cal, self.vy, self.vm, adj, self.store.rev, len(self.store.notes), self.today, i18n.lang())
+        if getattr(self, "_month_key", None) != key:
+            days = calview.month_days(self.cal, self.vy, self.vm, adj)
+            self._month_data = (days, {d: self.store.notes_for(d, adj) for d in days},
+                                {d: holidays.holidays_for(d, adj) for d in days})
+            self._month_key = key
+        return self._month_data
+
+    def days_of_view(self):
+        return self._month()[0]
+
+    def _day_notes(self, d):
+        m = self._month()
+        return m[1][d] if d in m[1] else self.store.notes_for(d, self.s.hijri_adjust)
+
+    def _day_hol(self, d):
+        m = self._month()
+        return m[2][d] if d in m[2] else holidays.holidays_for(d, self.s.hijri_adjust)
+
+    def events(self):
+        """[Ev] for the viewed month (official holidays and notes)."""
+        out = []
+        adj = self.s.hijri_adjust
+        for d in self.days_of_view():
+            names = self._day_hol(d)
+            if names:
+                out.append(Ev(d, "holiday", " / ".join(names)))
+            for n in self._day_notes(d):
+                text = n.text.replace("\n", " ")
+                if n.items:
+                    ticked = len(set(n.ticks.get(d.isoformat(), [])) & set(range(len(n.items))))
+                    text += f"  ({fa(ticked)}/{fa(len(n.items))})"
+                age = age_on(n.rule, d, adj)
+                if age:
+                    text += tr(f"  — {fa(age)} ساله", f"  — turns {age}")
+                out.append(Ev(d, "note", text, n.color, self.store.is_done(n, d), n.id))
+        return out
+
+    def live_notes(self, d, day_notes=None):
+        """Notes of day d that are not done yet and want the day marked (dot or full)."""
+        return [n for n in (self._day_notes(d) if day_notes is None else day_notes)
+                if n.highlight in ("dot", "full") and not self.store.is_done(n, d)]
+
+    def _reset_view(self):
+        self._view_cal = self.cal
+        self.vy, self.vm, _ = calview.ymd(self.cal, self.today, self.s.hijri_adjust)
+
+    def jump_to(self, d: date):
+        self.vy, self.vm, _ = calview.ymd(self.cal, d, self.s.hijri_adjust)
+        self.refresh()
+
+    def refresh(self):
+        self.relayout()
+        self.update()
+
+    def select_day(self, d: date):
+        self.sel = d
+        self.refresh()
+
+    def go_today(self):
+        self.today = date.today()
+        self.sel = self.today
+        self._reset_view()
+        self.refresh()
+
+    def shift_month(self, delta):
+        self.vy, self.vm = calview.add_months(self.cal, self.vy, self.vm, delta)
+        self.refresh()
+
+    def _keep_alive(self):
+        if winapi.IS_WIN and not self.user_hidden:
+            hwnd = int(self.winId())
+            winapi.attach_to_desktop(hwnd)
+            winapi.keep_visible(hwnd, self.s.always_on_bottom)
+            if not self.isVisible() or self.isMinimized():
+                self.showNormal()
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        if (e.type() == QEvent.Type.WindowStateChange and self.isMinimized() and not self.user_hidden
+                and winapi.IS_WIN):
+            QTimer.singleShot(0, self.showNormal)         # "Show desktop" minimised us: undo it
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        if winapi.IS_WIN and not self.user_hidden and not self._closing:
+            QTimer.singleShot(150, self._restore_if_hidden)
+
+    def _restore_if_hidden(self):
+        if not self.user_hidden and not self._closing and not self.isVisible():
+            self.show()
+
+    def _on_tick(self):
+        d = date.today()
+        changed = False
+        if d != self.today:
+            if self.sel == self.today:
+                self.sel = d
+            self.today = d
+            changed = True
+        if changed:
+            self.update()
+
+    # ------------------------------------------------------------------ wallpaper changes
+    def _check_wallpaper(self, force=False):
+        """Re-read the wallpaper if it changed (or if forced) so the glass and the wallpaper-colour themes follow it."""
+        if not winapi.IS_WIN:
+            return False
+        cur = winapi.get_current_wallpaper()
+        try:
+            stamp = os.path.getmtime(cur) if cur else 0
+        except OSError:
+            stamp = 0
+        changed = force or cur != self._sys_wall or stamp != getattr(self, "_sys_wall_stamp", stamp)
+        self._sys_wall_stamp = stamp
+        if changed:
+            self._sys_wall = cur
+            self._wallc_key = object()                # forget the colour worked out for the old wallpaper
+            self._wall_dirty = True
+            self._invalidate_glass(full=True)
+        return changed
+
+    def wallpaper_changed(self):
+        """Windows says the wallpaper changed: update at once, and look again shortly (the file may be written late)."""
+        self._check_wallpaper(force=True)
+        for ms in (600, 2000):
+            QTimer.singleShot(ms, self._check_wallpaper)
+
+    def woke_from_sleep(self):
+        """The PC woke up (or the display changed): redo the wallpaper look now and again while Windows settles."""
+        self._check_wallpaper(force=True)
+        self._after_display_change()
+        for ms in (1500, 4000, 10000):
+            QTimer.singleShot(ms, self._wake_step)
+
+    def _wake_step(self):
+        self._check_wallpaper()
+        self._after_display_change()
+
+    def _after_display_change(self):
+        if self._tile_on():
+            if self._tk <= 0.0 and self._tile_pos is not None:
+                self._tile_pos = self._tile_clamp(self._tile_pos)
+                self._tile_apply_geometry()
+        else:
+            self._fit_to_screen(bool(getattr(self.s, "full_height", False)))
+
+    # ------------------------------------------------------------------ layout
+    def relayout(self):
+        s = self.s
+        self._layer_gen += 1                     # the calendar picture must be drawn again
+        self._events = self.events()
+        n_ev = len(self._events)
+        self._max_ev = MAX_EVENT_LINES
+        days = self.days_of_view()
+        rows = -(-(week_col(self.cal, days[0]) + len(days)) // 7)
+        self._rows = rows
+        y = PAD - 6
+        self._card_rect = None
+        if s.show_today_card:
+            self._card_rect = QRectF(PAD, y, BASE_W - 2 * PAD, 112)
+            y += 112 + 18
+        self._pray_rect = None
+        if s.show_prayer:
+            self._pray_rect = QRectF(PAD, y - 4, BASE_W - 2 * PAD, 84)
+            y += 84 + 10
+        self._title_y = y
+        y += 84
+        self._wd_y = y
+        y += 34
+        self._grid_y = y
+        y += rows * RH
+        self._ev_y = y + 6
+        full = bool(getattr(s, "full_height", False))
+        if full:
+            avail = self._avail().height() / self.sc
+            self._max_ev = max(MAX_EVENT_LINES, int((avail - self._ev_y - 14 - 14) // EVENT_LH) - 1)
+        shown = min(n_ev, self._max_ev)
+        ev_h = 14 + max(1, shown + (1 if n_ev > shown else 0)) * EVENT_LH
+        y = self._ev_y + ev_h + 14
+        if full:
+            y = max(y, self._avail().height() / self.sc)
+        self._total_h = y
+        self._full_w, self._full_h = round(BASE_W * self.sc), round(self._total_h * self.sc)
+        if self._tile_on():
+            self._tile_apply_geometry()               # tile mode: the window size follows the tile / calendar animation
+            return
+        self.setFixedSize(self._full_w, self._full_h)
+        if self.s.position != "custom" and hasattr(self, "_ah_home"):
+            self.apply_position(save=False)
+        else:
+            self._fit_to_screen(snap_top=full)
+        if self._ah_active() and getattr(self, "_ah_shown", 1.0) < 1.0:
+            self._ah_move()
+        self.update()            # (the glass is rebuilt only if the size or place changed: its cache key has both)
+
+    # ------------------------------------------------------------------ background
+    def _wallpaper_path(self) -> str:
+        test = os.environ.get("ROZNEGAR_WALLPAPER", "")
+        if test and os.path.exists(test):
+            return test
+        if winapi.IS_WIN:
+            self._sys_wall = self._sys_wall or winapi.get_current_wallpaper()
+            if self._sys_wall and os.path.exists(self._sys_wall):
+                return self._sys_wall
+        return ""
+
+    def _screen_rect(self):
+        scr = self.screen() or QApplication.primaryScreen()
+        return scr.geometry()
+
+    def _invalidate_glass(self, full=False):
+        self._glass = None
+        self._glass_key = None
+        if full:
+            self._cover = None
+            self._cover_key = None
+        self.update()
+
+    def _cover_image(self):
+        scr = self._screen_rect()
+        if self._cover is not None and getattr(self, "_cover_scr", None) == (scr.width(), scr.height()):
+            return self._cover                    # kept until the wallpaper changes (_invalidate_glass(full=True))
+        path = self._wallpaper_path()
+        if not path:
+            return None
+        try:
+            key = (path, os.path.getmtime(path), scr.width(), scr.height())
+        except OSError:
+            return None
+        if key == self._cover_key and self._cover is not None:
+            self._cover_scr = (scr.width(), scr.height())
+            return self._cover
+        img = QImage(path)
+        if img.isNull():
+            return None
+        w, h = scr.width(), scr.height()
+        k = max(w / img.width(), h / img.height())
+        scaled = img.scaled(round(img.width() * k), round(img.height() * k),
+                            Qt.AspectRatioMode.IgnoreAspectRatio,
+                            Qt.TransformationMode.SmoothTransformation)
+        x0 = max(0, (scaled.width() - w) // 2)
+        y0 = max(0, (scaled.height() - h) // 2)
+        self._cover = scaled.copy(x0, y0, w, h)
+        self._cover_key = key
+        self._cover_scr = (w, h)
+        return self._cover
+
+    def _blurred_cover(self, cover):
+        """Blurred copy of the whole wallpaper, made once at a quarter of the size (fast), reused when moving/resizing."""
+        if getattr(self, "_blur_key", None) == self._cover_key and getattr(self, "_blur_pm", None) is not None:
+            return self._blur_pm
+        small = cover.scaled(max(1, cover.width() // 4), max(1, cover.height() // 4),
+                             Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        small = small.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+        big = _blur(small, 8)
+        self._blur_pm = QPixmap.fromImage(big).scaled(cover.width(), cover.height(),
+                                                      Qt.AspectRatioMode.IgnoreAspectRatio,
+                                                      Qt.TransformationMode.SmoothTransformation)
+        self._blur_key = self._cover_key
+        return self._blur_pm
+
+    def _glass_pixmap(self):
+        """Blurred piece of the wallpaper that lies behind the widget."""
+        cover = self._cover_image()
+        if cover is None:
+            return None
+        scr = self._screen_rect()
+        gx, gy = self.x() - scr.x(), self.y() - scr.y()
+        dpr = self.devicePixelRatioF()
+        key = (gx, gy, self.width(), self.height(), self._cover_key, dpr)
+        if key == self._glass_key and self._glass is not None:
+            return self._glass
+        w, h = self.width(), self.height()
+        full = self._blurred_cover(cover)
+        # made at the screen's real resolution once, so each repaint copies it 1:1 instead of enlarging it again
+        crop = QPixmap(max(1, round(w * dpr)), max(1, round(h * dpr)))
+        crop.setDevicePixelRatio(dpr)
+        crop.fill(Qt.GlobalColor.black)
+        p = QPainter(crop)          # (the picture is heavily blurred, so a plain enlargement looks the same and is faster)
+        p.drawPixmap(QRectF(-gx, -gy, full.width(), full.height()), full, QRectF(full.rect()))
+        p.end()
+        self._glass = crop
+        self._glass_key = key
+        return self._glass
+
+    # ------------------------------------------------------------------ painting
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        t = self.theme
+        tile = self._tile_on()
+        ar = self._anim_rect if tile and 0.0 < self._tk < 1.0 else None
+        if ar is not None:          # tile animation: the window stays put, the shape grows / shrinks inside it
+            g0 = self.geometry()
+            full = QRectF(ar.x() - g0.x() + 0.5, ar.y() - g0.y() + 0.5, ar.width() - 1, ar.height() - 1)
+        else:
+            full = QRectF(0.5, 0.5, self.width() - 1, self.height() - 1)
+        path = QPainterPath()
+        k = self.sc if not tile else 1.0 + (self.sc - 1.0) * self._tk       # tile: same roundness, calendar scale blended in
+        rad = max(0, min(30, getattr(self.s, "corner_radius", RADIUS))) * k
+        rad = min(rad, full.width() / 2, full.height() / 2)
+        path.addRoundedRect(full, rad, rad)
+
+        # panel background (its own opacity; text drawn later stays fully opaque)
+        p.save()
+        p.setOpacity(max(0.0, min(1.0, self.s.bg_opacity / 100.0)))
+        p.setClipPath(path)
+        if t.glass:
+            g = self._glass_pixmap()
+            strength = max(0, min(100, self.s.glass_strength)) / 100.0
+            if g is not None:
+                p.drawPixmap(0, 0, g)
+                tint_a = 80 + strength * 150
+            else:
+                tint_a = 120 + strength * 100
+            p.fillRect(self.rect(), QColor(t.base[0], t.base[1], t.base[2], int(tint_a)))
+            p.fillRect(self.rect(), QColor(255, 255, 255, 14 if t.dark else 40))
+        else:
+            p.fillRect(self.rect(), QColor(*t.base, 255))
+        p.restore()
+        p.setOpacity(max(0.0, min(1.0, 0.25 + 0.75 * self.s.bg_opacity / 100.0)))
+        p.setPen(QPen(qcolor(t.border), 1.4))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(path)
+        p.setOpacity(1.0)
+
+        self._cells = []
+        self._ev_rects = []
+        self._nav = {}
+        if tile and self._tk < 1.0:
+            # tile, or the tile growing into the calendar: the tile fades out, the calendar fades in
+            tk = self._tk
+            a_tile = 1.0 - _smooth(tk / 0.45)
+            if a_tile > 0.01:
+                tr, g = self._tile_rect(), self.geometry()
+                p.save()
+                p.setClipPath(path)
+                p.setOpacity(a_tile)
+                self._draw_tile(p, t, QRectF(tr.x() - g.x(), tr.y() - g.y(), tr.width(), tr.height()))
+                p.restore()
+            a_full = _smooth((tk - 0.25) / 0.75)
+            if a_full > 0.01:
+                p.save()
+                p.setClipPath(path)
+                p.setOpacity(a_full)
+                self._paint_layer(p, t, self._coff, hover=False)
+                p.restore()
+            p.end()
+            return
+        self._paint_layer(p, t, QPointF(0, 0), hover=True)
+        p.end()
+
+    # ------------------------------------------------------------------ the calendar picture
+    def _next_prayer(self):
+        if self._pray_rect is None or self.today != date.today():
+            return None
+        return prayer.next_key(self._prayer_times(), datetime.now(), self._prayer_keys())
+
+    def _layer(self, t):
+        """The calendar (everything above the background) drawn once into a picture at full screen resolution.
+        It is drawn again only when something it shows changes; hover and animation frames just copy it."""
+        dpr = self.devicePixelRatioF()
+        nav_hover = self._hover if isinstance(self._hover, str) else None
+        key = (self._layer_gen, self.store.rev, nav_hover, self._next_prayer(), self.today, self.sel, self.vy,
+               self.vm, dpr, self._full_w, self._full_h, self.sc, t, self._accent().name())
+        if key != self._layer_key or self._layer_pm is None:
+            pm = QPixmap(max(1, round(self._full_w * dpr)), max(1, round(self._full_h * dpr)))
+            pm.setDevicePixelRatio(dpr)
+            pm.fill(Qt.GlobalColor.transparent)
+            q = QPainter(pm)
+            q.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            q.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+            q.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+            q.scale(self.sc, self.sc)
+            self._cells, self._ev_rects, self._nav = [], [], {}
+            self._in_layer = True
+            try:
+                self._draw_full(q, t)
+            finally:
+                self._in_layer = False
+                q.end()
+            self._layer_pm = pm
+            self._layer_data = (list(self._cells), list(self._ev_rects), dict(self._nav))
+            self._layer_key = key
+        return self._layer_pm, self._layer_data
+
+    def _paint_layer(self, p, t, off, hover):
+        """Copy the calendar picture to `off`; the hovered day's tint goes underneath it (as it always did)."""
+        pm, (cells, ev_rects, nav) = self._layer(t)
+        self._cells, self._ev_rects, self._nav = list(cells), list(ev_rects), dict(nav)
+        h = self._hover
+        if hover and isinstance(h, date):
+            for r, d in cells:
+                if d == h:
+                    p.save()
+                    p.translate(off)
+                    p.scale(self.sc, self.sc)
+                    p.setPen(Qt.PenStyle.NoPen)
+                    p.setBrush(QColor(255, 255, 255, 28 if t.dark else 55))
+                    p.drawRoundedRect(r, 12, 12)
+                    p.restore()
+                    break
+        p.drawPixmap(off, pm)
+
+    def _draw_full(self, p, t):
+        self._draw_today_card(p, t)
+        self._draw_prayer(p, t)
+        self._draw_title(p, t)
+        self._draw_grid(p, t)
+        self._draw_events(p, t)
+
+    def _accent(self) -> QColor:
+        """The accent colour in use (it follows the wallpaper when that switch is on)."""
+        if self.s.theme.startswith("wall_") or getattr(self.s, "accent_follow", None):
+            self._wall_color()
+        return hexcolor(themes.effective_accent(self.s, self.theme.dark))
+
+    def _on_theme(self, c: QColor) -> QColor:
+        """Darken pale accent colors so they stay readable on light themes."""
+        return c if self.theme.dark else c.darker(150)
+
+    # text helper -------------------------------------------------------------
+    def _text(self, p, s, font, color, rect, align, rtl=True):
+        p.setFont(font)
+        p.setPen(color)
+        flags = int(align)
+        if self.mirror:
+            # English layout: mirror the rectangle and the physical side we align to, draw left-to-right
+            rtl = False
+            rect = self.mr(rect)
+            left, right = int(Qt.AlignmentFlag.AlignLeft), int(Qt.AlignmentFlag.AlignRight)
+            if flags & left and not flags & right:
+                flags = (flags & ~left) | right
+            elif flags & right and not flags & left:
+                flags = (flags & ~right) | left
+            p.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+            p.drawText(rect, flags | int(Qt.TextFlag.TextSingleLine), s)
+            return
+        p.setLayoutDirection(Qt.LayoutDirection.RightToLeft if rtl else Qt.LayoutDirection.LeftToRight)
+        if rtl:
+            # Qt mirrors Left/Right in RTL mode; we always mean the physical side
+            left, right = int(Qt.AlignmentFlag.AlignLeft), int(Qt.AlignmentFlag.AlignRight)
+            if flags & left and not flags & right:
+                flags = (flags & ~left) | right
+            elif flags & right and not flags & left:
+                flags = (flags & ~right) | left
+        p.drawText(rect, flags | int(Qt.TextFlag.TextSingleLine), s)
+
+    def _rr(self, p, rect, r, fill=None, pen=None, width=1.5):
+        rect = self.mr(rect)
+        p.setBrush(fill if fill is not None else Qt.BrushStyle.NoBrush)
+        if pen is not None:
+            p.setPen(QPen(pen, width))
+        else:
+            p.setPen(Qt.PenStyle.NoPen)
+        p.drawRoundedRect(rect, r, r)
+
+    # sections ------------------------------------------------------------------
+    def _fmt_date(self, cal, d):
+        """(text, is_rtl) of date d written in calendar cal."""
+        y, m, dd = calview.ymd(cal, d, self.s.hijri_adjust)
+        return f"{calview.num(cal, dd)} {calview.month_name(cal, m)} {calview.num(cal, y)}", cal != "gregorian" and is_fa()
+
+    def _weekday(self, cal, d):
+        if cal == "gregorian" and is_fa():
+            return ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"][sat_index(d)]
+        return weekday_full(sat_index(d))
+
+    def _draw_today_card(self, p, t):
+        if self._card_rect is None:
+            return
+        r = self._card_rect
+        td = self.sel
+        cal = self.cal
+        y, m, dd = calview.ymd(cal, td, self.s.hijri_adjust)
+        rtl = cal != "gregorian"
+        self._rr(p, r, 20, qcolor(t.card))
+        text, sub = qcolor(t.text), qcolor(t.sub)
+        accent = self._on_theme(self._accent())
+        # big day number of the main calendar on the right
+        f_big = make_font(62, QFont.Weight.Bold)
+        num = calview.num(cal, dd)
+        nw = QFontMetrics(f_big).horizontalAdvance(num) + 6
+        nrect = QRectF(r.right() - 20 - nw, r.top() + 8, nw, r.height() - 16)
+        self._text(p, num, f_big, accent, nrect, Qt.AlignmentFlag.AlignCenter, rtl=rtl)
+        tx_right = nrect.left() - 14
+        trect = QRectF(r.left() + 200, r.top() + 18, tx_right - (r.left() + 200), 44)
+        self._text(p, calview.title(cal, y, m), make_font(26, QFont.Weight.Bold), text,
+                   trect, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, rtl=rtl)
+        wrect = QRectF(r.left() + 200, r.top() + 62, tx_right - (r.left() + 200), 32)
+        wd_txt = self._weekday(cal, td)
+        if td != self.today:
+            rel = (td - self.today).days
+            wd_txt += "  ·  " + (tr(f"{fa(rel)} روز دیگر", f"in {rel}d") if rel > 0
+                                else tr(f"{fa(-rel)} روز پیش", f"{-rel}d ago"))
+        hol = holidays.holidays_for(td, self.s.hijri_adjust)
+        if hol:
+            wd_txt += "  ·  " + hol[0]
+        self._text(p, wd_txt, make_font(19, QFont.Weight.Medium), sub,
+                   wrect, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, rtl=rtl)
+        # the two other calendars on the left
+        c1, c2 = calview.others(cal)
+        slots = [(30, 30, 17, text), (66, 26, 15, sub)]      # the card always shows all three calendars
+        for c, (dy, hh, px, col) in zip((c1, c2), slots):
+            sx, rx = self._fmt_date(c, td)
+            self._text(p, sx, make_font(px, QFont.Weight.Medium), col, QRectF(r.left() + 20, r.top() + dy, 190, hh),
+                       Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, rtl=rx)
+
+    def _prayer_times(self):
+        s = self.s
+        key = (self.today, s.prayer_city, s.prayer_method, s.prayer_lat, s.prayer_lng, s.prayer_tz, s.prayer_hanafi)
+        if getattr(self, "_pt_key", None) != key:
+            _n, lat, lng, tz = self._prayer_loc()
+            self._pt_key, self._pt = key, prayer.times_for(self.today, lat, lng, tz, s.prayer_method, s.prayer_hanafi)
+        return self._pt
+
+    def _prayer_keys(self):
+        s = self.s
+        return [k for k in prayer.KEYS if k in prayer.DEFAULT_SHOWN or (k == "asr" and s.prayer_asr)
+                or (k == "isha" and s.prayer_isha)]
+
+    def _show_cal(self, c):
+        """Whether the small dates of calendar c are shown (the main calendar is always shown)."""
+        if c != self.cal and self.sc < 0.55:          # too small to read: only the main calendar's dates
+            return False
+        return c == self.cal or bool(getattr(self.s, "show_cal_" + c, True))
+
+    def _prayer_loc(self):
+        s = self.s
+        return prayer.location(s.prayer_city, (s.prayer_custom_name or tr("مکان دلخواه", "Custom place"),
+                                               s.prayer_lat, s.prayer_lng, s.prayer_tz))
+
+    def _draw_prayer(self, p, t):
+        if self._pray_rect is None:
+            return
+        r = self._pray_rect
+        times = self._prayer_times()
+        text, sub = qcolor(t.text), qcolor(t.sub)
+        accent = self._on_theme(self._accent())
+        self._rr(p, r, 18, qcolor(t.card))
+        self._text(p, self._prayer_loc()[0] + " — " + tr("اوقات شرعی", "Prayer times"),
+                   make_font(13, QFont.Weight.Medium), sub, QRectF(r.left() + 16, r.top() + 6, r.width() - 32, 20),
+                   Qt.AlignmentFlag.AlignCenter)
+        keys = self._prayer_keys()
+        nxt = prayer.next_key(times, datetime.now(), keys) if self.today == date.today() else None
+        cw = (r.width() - 16) / len(keys)
+        for i, k in enumerate(keys):
+            cx = r.right() - 8 - (i + 0.5) * cw
+            cell = QRectF(cx - cw / 2 + 2, r.top() + 28, cw - 4, 50)
+            if k == nxt:
+                self._rr(p, cell, 12, None, accent, 1.8)
+            self._text(p, prayer.name(k), make_font(13, QFont.Weight.Medium), accent if k == nxt else sub,
+                       QRectF(cell.left(), cell.top() + 4, cell.width(), 18), Qt.AlignmentFlag.AlignCenter)
+            tm = times.get(k)
+            self._text(p, fa(f"{tm:%H:%M}") if tm else "—", make_font(19, QFont.Weight.Bold), text,
+                       QRectF(cell.left(), cell.top() + 22, cell.width(), 26), Qt.AlignmentFlag.AlignCenter,
+                       rtl=False)
+
+    def _draw_title(self, p, t):
+        y = self._title_y
+        cal = self.cal
+        rtl = cal != "gregorian"
+        text, sub = qcolor(t.text), qcolor(t.sub)
+        title_rect = QRectF(PAD + 60, y, BASE_W - 2 * PAD - 120, 52)
+        self._nav["title"] = self.mr(title_rect)
+        title_txt = calview.title(cal, self.vy, self.vm)
+        f_title = make_font(38, QFont.Weight.Bold)
+        self._text(p, title_txt, f_title, text, title_rect, Qt.AlignmentFlag.AlignCenter, rtl=rtl)
+        if self._away_from_today():
+            room = title_rect.center().x() - QFontMetrics(f_title).horizontalAdvance(title_txt) / 2 - 8
+            self._draw_today_button(p, t, y, room)
+        # prev (right side in RTL) / next (left side) arrows
+        for name, cx, direction in (("prev", BASE_W - PAD - 22, 1), ("next", PAD + 22, -1)):
+            rect = QRectF(cx - 22, y + 4, 44, 44)
+            self._nav[name] = self.mr(rect)
+            hov = self._hover == name
+            if hov:
+                self._rr(p, rect, 14, QColor(255, 255, 255, 35 if t.dark else 60))
+            path = QPainterPath()
+            c = self.mr(rect).center()
+            if self.mirror:
+                direction = -direction
+            path.moveTo(c.x() - 4 * direction, c.y() - 9)
+            path.lineTo(c.x() + 5 * direction, c.y())
+            path.lineTo(c.x() - 4 * direction, c.y() + 9)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(text if hov else sub, 2.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                          Qt.PenJoinStyle.RoundJoin))
+            p.drawPath(path)
+        days = self.days_of_view()
+        c1, c2 = calview.others(cal)
+        sy = y + 56
+        if self._show_cal(c1):
+            self._text(p, calview.range_label(c1, days, self.s.hijri_adjust), make_font(15, QFont.Weight.Medium), sub,
+                       QRectF(PAD + 2, sy, 230, 22), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                       rtl=c1 != "gregorian")
+        if self._show_cal(c2):
+            self._text(p, calview.range_label(c2, days, self.s.hijri_adjust), make_font(15, QFont.Weight.Medium), sub,
+                       QRectF(BASE_W - PAD - 232, sy, 230, 22), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                       rtl=c2 != "gregorian")
+        p.setPen(QPen(qcolor(t.line), 1))
+        p.drawLine(QPointF(PAD, self._wd_y - 2), QPointF(BASE_W - PAD, self._wd_y - 2))
+
+    def _away_from_today(self):
+        """True when another day is selected or another month is shown (then the Today button appears)."""
+        if self.sel != self.today:
+            return True
+        ty, tm, _ = calview.ymd(self.cal, self.today, self.s.hijri_adjust)
+        return (self.vy, self.vm) != (ty, tm)
+
+    def _draw_today_button(self, p, t, y, room):
+        """A small "Today" button beside the month arrow; only the round arrow when a long title leaves no room."""
+        acc = self._on_theme(self._accent())
+        label = tr("امروز", "Today")
+        f = make_font(14, QFont.Weight.DemiBold)
+        x0 = PAD + 52
+        pill_w = QFontMetrics(f).horizontalAdvance(label) + 40
+        compact = x0 + pill_w > room
+        rect = QRectF(x0, y + 12, 28 if compact else pill_w, 28)
+        self._nav["today"] = self.mr(rect)
+        r = self.mr(rect)
+        hov = self._hover == "today"
+        p.setPen(QPen(QColor(acc.red(), acc.green(), acc.blue(), 230 if hov else 190), 1.3))
+        p.setBrush(QColor(acc.red(), acc.green(), acc.blue(), 80 if hov else 42))
+        p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+        # a circular "back" arrow, at the side where reading starts
+        if compact:
+            cx = r.center().x()
+        else:
+            cx = r.right() - 14 if is_fa() else r.left() + 14
+        cy = r.center().y()
+        pen = QPen(acc, 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawArc(QRectF(cx - 5.5, cy - 5.5, 11, 11), 60 * 16, 290 * 16)
+        tip = QPointF(cx + 2.75, cy - 4.76)
+        p.drawLine(tip, QPointF(cx + 5.6, cy - 6.6))
+        p.drawLine(tip, QPointF(cx + 5.3, cy - 1.8))
+        if not compact:
+            tr_ = QRectF(r)
+            if is_fa():
+                tr_.setRight(r.right() - 24)
+            else:
+                tr_.setLeft(r.left() + 24)
+            p.setFont(f)
+            p.setPen(acc)
+            p.setLayoutDirection(Qt.LayoutDirection.RightToLeft if is_fa() else Qt.LayoutDirection.LeftToRight)
+            p.drawText(tr_, int(Qt.AlignmentFlag.AlignCenter) | int(Qt.TextFlag.TextSingleLine), label)
+
+    def _draw_grid(self, p, t):
+        s = self.s
+        cal = self.cal
+        c1, c2 = calview.others(cal)
+        text, sub = qcolor(t.text), qcolor(t.sub)
+        red = qcolor(t.holiday)
+        accent = self._accent()
+        cw = (BASE_W - 2 * PAD) / 7.0
+        right = BASE_W - PAD
+        adj = s.hijri_adjust
+        for c in range(7):
+            cx = right - (c + 0.5) * cw
+            self._text(p, week_head(cal, c), make_font(19, QFont.Weight.DemiBold), red if c == 6 else sub,
+                       QRectF(cx - cw / 2, self._wd_y, cw, 30), Qt.AlignmentFlag.AlignCenter)
+        # row separators
+        p.setPen(QPen(qcolor(t.line, 28), 1))
+        for r in range(1, self._rows):
+            yy = self._grid_y + r * RH - 1
+            p.drawLine(QPointF(PAD, yy), QPointF(BASE_W - PAD, yy))
+
+        days, day_notes, day_hol = self._month()
+        f_big = make_font(25, QFont.Weight.Bold)
+        f_small = make_font(13, QFont.Weight.Medium)
+        row, last_col = 0, -1
+        for d in days:
+            col = week_col(cal, d)
+            if col <= last_col:
+                row += 1
+            last_col = col
+            main_d = calview.ymd(cal, d, adj)[2]
+            d1 = calview.ymd(c1, d, adj)[2]
+            d2 = calview.ymd(c2, d, adj)[2]
+            cx = right - (col + 0.5) * cw
+            top = self._grid_y + row * RH
+            rect = QRectF(cx - cw / 2 + 3, top + 2, cw - 6, RH - 4)
+            self._cells.append((self.mr(rect), d))
+            hol = day_hol[d]
+            notes = self.live_notes(d, day_notes[d])
+            is_fri = col == 6
+            is_today = d == self.today
+            if self._hover == d and not self._in_layer:      # (the cached picture leaves the hover tint out)
+                self._rr(p, rect, 12, QColor(255, 255, 255, 28 if t.dark else 55))
+            if hol:
+                self._rr(p, rect, 12, qcolor(t.holiday, 55), qcolor(t.holiday, 190), 1.4)
+            if notes and s.highlight_notes:
+                past = d < self.today                 # days gone by: the marking is faded
+                full = [n for n in notes if n.highlight == "full"]
+                if full:                              # whole border + tint, in the color of the first such note
+                    note_c = hexcolor(full[0].color or s.note_color, 85 if past else 255)
+                    tint = QColor(note_c)
+                    tint.setAlpha(18 if past else 60)
+                    self._rr(p, rect, 12, tint, note_c, 1.6 if past else 2.0)
+                for i, n in enumerate(notes[:3]):     # small dots in the corner, one per note color
+                    p.setPen(Qt.PenStyle.NoPen)
+                    p.setBrush(hexcolor(n.color or s.note_color, 90 if past else 255))
+                    p.drawEllipse(QPointF(self.mx(rect.left() + 8 + i * 8), rect.top() + 8), 2.8, 2.8)
+            if is_today and s.mark_today:
+                self._rr(p, rect, 12, None, accent, 2.2)
+            if d == self.sel and d != self.today:
+                self._rr(p, rect, 12, QColor(accent.red(), accent.green(), accent.blue(), 40),
+                         QColor(accent.red(), accent.green(), accent.blue(), 200), 1.4)
+            col_main = red if (is_fri or hol) else text
+            col_sub = red if (is_fri or hol) else sub
+            sh1, sh2 = self._show_cal(c1), self._show_cal(c2)
+            if sh1 or sh2:
+                main_rect = QRectF(cx - cw / 2, top + 6, cw, 34)
+            else:                                       # only the main calendar: its digits sit in the middle
+                main_rect = QRectF(cx - cw / 2, top + 2, cw, RH - 4)
+            self._text(p, calview.num(cal, main_d), f_big, col_main, main_rect,
+                       Qt.AlignmentFlag.AlignCenter, rtl=cal != "gregorian")
+            acc = self._on_theme(accent)
+            if sh1:
+                self._text(p, calview.num(c1, d1), f_small, acc if d1 == 1 else col_sub,
+                           QRectF(cx - (17 if sh2 else 0) - 15, top + 40, 30, 18), Qt.AlignmentFlag.AlignCenter,
+                           rtl=c1 != "gregorian")
+            if sh2:
+                self._text(p, calview.num(c2, d2), f_small, acc if d2 == 1 else col_sub,
+                           QRectF(cx + (17 if sh1 else 0) - 15, top + 40, 30, 18), Qt.AlignmentFlag.AlignCenter,
+                           rtl=c2 != "gregorian")
+
+    def _countdown(self, d):
+        k = (d - self.today).days
+        if k < 0:
+            return ""
+        return (tr("امروز", "Today") if k == 0 else tr("فردا", "Tomorrow") if k == 1
+                else tr(f"{fa(k)} روز دیگر", f"in {k} days"))
+
+    def _draw_events(self, p, t):
+        text, sub = qcolor(t.text), qcolor(t.sub)
+        red = qcolor(t.holiday)
+        y = self._ev_y
+        cal = self.cal
+        p.setPen(QPen(qcolor(t.line), 1))
+        p.drawLine(QPointF(PAD, y), QPointF(BASE_W - PAD, y))
+        y += 10
+        f = make_font(15, QFont.Weight.Medium)
+        fm = QFontMetrics(f)
+        right = BASE_W - PAD
+        if not self._events:
+            self._text(p, tr("رویدادی برای این ماه ثبت نشده است", "No events this month"), f, sub,
+                       QRectF(PAD, y, BASE_W - 2 * PAD, EVENT_LH), Qt.AlignmentFlag.AlignCenter)
+            return
+        shown = self._events[:self._max_ev]
+        label_w, cd_w = 104, 84
+        for ev in shown:
+            _y, jm, jd = calview.ymd(cal, ev.d, self.s.hijri_adjust)
+            if ev.kind == "holiday":
+                colr = red
+            else:
+                colr = self._on_theme(hexcolor(ev.color or self.s.note_color))
+            dim = ev.done
+            if dim:
+                colr = QColor(colr)
+                colr.setAlpha(110)
+            row_rect = QRectF(PAD, y, BASE_W - 2 * PAD, EVENT_LH)
+            self._ev_rects.append((row_rect, ev.d))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(colr)
+            p.drawEllipse(QPointF(self.mx(right - 7), y + EVENT_LH / 2), 4, 4)
+            label = f"{calview.num(cal, jd)} {calview.month_name(cal, jm)}"
+            self._text(p, label, make_font(15, QFont.Weight.Bold), colr,
+                       QRectF(right - 24 - label_w, y, label_w, EVENT_LH),
+                       Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, rtl=cal != "gregorian")
+            cd = self._countdown(ev.d)
+            avail = (BASE_W - 2 * PAD) - 24 - label_w - 12 - (cd_w if cd else 0)
+            fx = make_font(15, QFont.Weight.Medium)
+            fx.setStrikeOut(dim)
+            fmx = QFontMetrics(fx)
+            el = fmx.elidedText(ev.text, Qt.TextElideMode.ElideRight, int(avail))
+            tc = QColor(text)
+            if dim:
+                tc.setAlpha(120)
+            self._text(p, el, fx, tc, QRectF(PAD + (cd_w if cd else 0), y, avail, EVENT_LH),
+                       Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            if cd:
+                self._text(p, cd, make_font(13, QFont.Weight.Medium), sub, QRectF(PAD, y, cd_w - 6, EVENT_LH),
+                           Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            y += EVENT_LH
+        extra = len(self._events) - len(shown)
+        if extra > 0:
+            self._text(p, tr(f"و {fa(extra)} مورد دیگر…", f"+{extra} more…"), f, sub,
+                       QRectF(PAD, y, BASE_W - 2 * PAD, EVENT_LH), Qt.AlignmentFlag.AlignCenter)
+
+    # ------------------------------------------------------------------ mouse
+    def _logical(self, pos):
+        return QPointF((pos.x() - self._coff.x()) / self.sc, (pos.y() - self._coff.y()) / self.sc)
+
+    def _hit(self, pt):
+        for name in ("today", "prev", "next", "title"):
+            r = self._nav.get(name)
+            if r is not None and r.contains(pt):
+                return name
+        for r, d in self._cells:
+            if r.contains(pt):
+                return d
+        for r, d in self._ev_rects:
+            if r.contains(pt):
+                return ("ev", d)
+        return None
+
+    def mouseMoveEvent(self, e):
+        if self._tile_on() and self._tk < 1.0:
+            self._tile_mouse_move(e)
+            return
+        pt = self._logical(e.position())
+        h = self._hit(pt)
+        tip = ""
+        if h == "today":
+            tip = tr("رفتن به امروز", "Go to today")
+        if isinstance(h, date):
+            adj = self.s.hijri_adjust
+            parts = self._day_hol(h) + [
+                ("✓ " if self.store.is_done(n, h) else "") + n.text for n in self._day_notes(h)]
+            tip = "\n".join(parts)
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+        elif h is not None:
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+        else:
+            self.unsetCursor()
+        if isinstance(h, tuple):
+            h = None   # event rows do not use hover tint (kept simple)
+        if h != self._hover:
+            self._hover = h
+            self.update()
+        self.setToolTip(tip)
+
+    def leaveEvent(self, _e):
+        if self._hover is not None:
+            self._hover = None
+            self.update()
+
+    def mousePressEvent(self, e):
+        if e.button() != Qt.MouseButton.LeftButton:
+            return
+        if self._tile_on() and self._tk < 1.0:
+            self._tile_press = e.position()            # a click opens the calendar, a drag moves the tile
+            return
+        pt = self._logical(e.position())
+        h = self._hit(pt)
+        if h is None:
+            if not self.s.locked and self.windowHandle() is not None:
+                self._drag_started = True
+                self.windowHandle().startSystemMove()
+            return
+        self._press_pos = e.position()
+        self._press_hit = h
+
+    def mouseReleaseEvent(self, e):
+        if self._tile_on() and self._tk < 1.0:
+            if e.button() == Qt.MouseButton.LeftButton and self._tile_press is not None:
+                moved = (e.position() - self._tile_press).manhattanLength()
+                self._tile_press = None
+                if moved <= 6:
+                    self._tile_open()                  # a click opens it at once (no waiting for the 0.15 s)
+            return
+        if e.button() != Qt.MouseButton.LeftButton or self._press_pos is None:
+            return
+        moved = (e.position() - self._press_pos).manhattanLength()
+        h = self._press_hit
+        self._press_pos = None
+        if moved > 6:
+            return
+        pt = self._logical(e.position())
+        if self._hit(pt) != h:
+            return
+        if h == "prev":
+            self.shift_month(-1)
+        elif h == "next":
+            self.shift_month(1)
+        elif h in ("title", "today"):
+            self.go_today()
+        elif isinstance(h, date):
+            self.select_day(h)
+        elif isinstance(h, tuple):
+            self.select_day(h[1])
+
+    def wheelEvent(self, e):
+        if self._tile_on() and self._tk < 1.0:
+            return
+        dy = e.angleDelta().y()
+        if dy:
+            self.shift_month(-1 if dy > 0 else 1)
+
+    def mouseDoubleClickEvent(self, e):
+        if e.button() != Qt.MouseButton.LeftButton:
+            return
+        if self._tile_on() and (self._tk < 1.0 or time.monotonic() - self._t_open_at < 0.6):
+            return                                     # the second click of a double-click on the tile: ignore
+        h = self._hit(self._logical(e.position()))
+        if isinstance(h, date):
+            self.select_day(h)
+            self.dayClicked.emit(h)
+        elif isinstance(h, tuple):
+            self.select_day(h[1])
+            self.dayClicked.emit(h[1])
+        else:
+            self.mousePressEvent(e)
+
+    def contextMenuEvent(self, e):
+        self.build_menu().exec(e.globalPos())
+
+    def build_menu(self, parent=None) -> QMenu:
+        m = QMenu(parent or self)
+        m.setLayoutDirection(layout_dir())
+        items = [
+            (tr("رفتن به امروز", "Go to today"), self.go_today),
+            (tr("تنظیمات…", "Settings…"), self.settingsRequested.emit),
+            (tr("مدیریت و جستجوی یادداشت‌ها…", "Manage and search notes…"), self.notesManagerRequested.emit),
+            (tr("مرور هفتگی…", "Weekly review…"), self.weeklyReviewRequested.emit),
+            (tr("نمای سالانه…", "Year view…"), self.yearViewRequested.emit),
+            (tr("مبدل تاریخ…", "Date converter…"), lambda: self.dateToolsRequested.emit(0)),
+            (tr("فاصله‌ی دو تاریخ…", "Days between dates…"), lambda: self.dateToolsRequested.emit(1)),
+            (tr("خروجی گرفتن (PDF / اکسل)…", "Export (PDF / Excel)…"), self.exportRequested.emit),
+            (None, None),
+            (tr("خروج", "Quit"), self.quitRequested.emit),
+        ]
+        for label, fn in items:
+            if label is None:
+                m.addSeparator()
+            else:
+                a = QAction(label, m)
+                a.triggered.connect(fn)
+                m.addAction(a)
+        return m
+
+    # ------------------------------------------------------------------ move / save
+    def moveEvent(self, e):
+        super().moveEvent(e)
+        self._clear_stale_drag()               # a move with the button up is not the user dragging
+        if self._tile_on():
+            if not self._tile_moving:
+                self._tile_user_moved()
+            return
+        if getattr(self, "_ah_moving", False) or (self._ah_active() and getattr(self, "_ah_shown", 1.0) < 1.0):
+            return                       # a slide of the auto-hide: not a new position chosen by the user
+        if hasattr(self, "_ah_home"):
+            self._ah_home = self.pos()
+        if self._drag_started and self.s.position != "custom":
+            self.s.position = "custom"           # the user moved it by hand
+            self.ss.save()
+        self._glass_timer.start(60)
+        self._save_pos_timer.start(500)
+
+    def _save_position(self):
+        if self._tile_on():
+            self._tile_save_position()
+            return
+        self._drag_started = False
+        if self.isVisible() and not (self._ah_active() and self._ah_shown < 1.0):
+            self._fit_to_screen(bool(getattr(self.s, "full_height", False)))
+            self.s.x, self.s.y = self.x(), self.y()
+            self.ss.save()
+
+    def apply_opacity(self):
+        self._set_opacity()
+        self.update()
+
+    def reveal(self):
+        """Slide fully into view (used when the user shows the widget by shortcut or tray)."""
+        self._ah_away = None
+        self._ah_anim.stop()
+        self._ah_target = self._ah_shown = 1.0
+        self._line.hide()
+        self._ah_move()
+        self._set_opacity()
+
+    def apply_settings(self):
+        on = self._tile_on()
+        if on != self._tile_active:
+            self._tile_switch(on)
+        elif on:
+            self._tile_size_changed()
+        if not self._ah_active():
+            self.reveal()
+            self._ah_poll.stop()
+        elif not self._ah_poll.isActive():
+            self._ah_poll.start()
+        if self._view_cal != self.cal:
+            self._reset_view()
+        self.apply_position()
+        self._set_opacity()
+        if not (self._ah_active() and self._ah_shown <= 0.0 and self.s.edge_line):
+            self._line.hide()
+        else:
+            self._line.hide()
+            self._show_line()
+        self._apply_flags()
+        self._wall_dirty = True                   # theme / wallpaper may have changed: look at the wallpaper once
+        self._invalidate_glass(full=True)
+        self.relayout()
+        self.update()
+
+    # ------------------------------------------------------------------ tile mode
+    # A small tile (96 or 256 px) sits on the desktop. When the mouse rests on it for TILE_DWELL seconds (or it is
+    # clicked) the window grows from the tile's corner into the full calendar; when the mouse has been away for the
+    # hide-delay (and no dialog is open) it shrinks back. _tk is the progress: 0 = tile, 1 = full calendar.
+    def _tile_on(self):
+        return bool(getattr(self.s, "tile_mode", False))
+
+    def _tile_px(self):
+        return TILE_BIG if getattr(self.s, "tile_size", "large") == "xlarge" else TILE_SMALL
+
+    def _tile_rect(self):
+        if self._tile_pos is None:
+            self._tile_load_pos()
+        t = self._tile_px()
+        return QRect(self._tile_pos, QSize(t, t))
+
+    def _tile_clamp(self, pos):
+        a, t = self._avail(), self._tile_px()
+        return QPoint(min(max(pos.x(), a.left()), max(a.left(), a.right() + 1 - t)),
+                      min(max(pos.y(), a.top()), max(a.top(), a.bottom() + 1 - t)))
+
+    def _tile_set_anchor(self):
+        """The calendar grows from the tile's corner that is nearest to the screen's corner."""
+        a, t = self._avail(), self._tile_px()
+        cx, cy = self._tile_pos.x() + t // 2, self._tile_pos.y() + t // 2
+        self._anc = (0 if cx < a.center().x() else 1, 0 if cy < a.center().y() else 1)
+
+    def _tile_load_pos(self):
+        """Where the tile is: the chosen automatic position, else the saved spot, else near the top right."""
+        a, t = self._avail(), self._tile_px()
+        x, y = self.s.tile_x, self.s.tile_y
+        if self.s.position != "custom":
+            pos = self._preset_pos(t, t, full=False)
+        elif (x is not None and y is not None and
+              any(sc.availableGeometry().contains(x + 20, y + 20) for sc in QApplication.screens())):
+            pos = QPoint(x, y)
+        else:
+            pos = QPoint(a.right() + 1 - t - 44, a.top() + 34)
+        self._tile_pos = self._tile_clamp(pos)
+        self._tile_px_last = t
+        self._tile_set_anchor()
+
+    def _tile_open_rect(self):
+        """The full calendar's window, grown from the tile's corner (and kept inside the screen)."""
+        a, tr = self._avail(), self._tile_rect()
+        w, h = self._full_w, self._full_h
+        x = tr.left() if self._anc[0] == 0 else tr.left() + tr.width() - w
+        if getattr(self.s, "full_height", False):
+            y = a.top()
+        else:
+            y = tr.top() if self._anc[1] == 0 else tr.top() + tr.height() - h
+        x = min(max(x, a.left()), max(a.left(), a.right() + 1 - w))
+        y = min(max(y, a.top()), max(a.top(), a.bottom() + 1 - h))
+        return QRect(x, y, w, h)
+
+    def _tile_pos_from_open(self, g):
+        """The tile's place that matches a calendar window g (when the calendar itself was moved)."""
+        t = self._tile_px()
+        x = g.left() if self._anc[0] == 0 else g.left() + g.width() - t
+        y = g.top() if self._anc[1] == 0 else g.top() + g.height() - t
+        return self._tile_clamp(QPoint(x, y))
+
+    def _tile_apply_geometry(self):
+        """Place the window for the current animation step. While animating, the window covers the tile and the open
+        calendar together and stays put (resizing a see-through window on every frame is slow on Windows); the
+        growing shape is drawn inside it, and its fully transparent parts let clicks through to the desktop."""
+        tr, orc, k = self._tile_rect(), self._tile_open_rect(), self._tk
+        if k <= 0.0:
+            g, self._anim_rect = tr, None
+        elif k >= 1.0:
+            g, self._anim_rect = orc, None
+        else:
+            g = tr.united(orc)
+            self._anim_rect = QRect(round(tr.x() + (orc.x() - tr.x()) * k), round(tr.y() + (orc.y() - tr.y()) * k),
+                                    round(tr.width() + (orc.width() - tr.width()) * k),
+                                    round(tr.height() + (orc.height() - tr.height()) * k))
+        self._coff = QPointF(0, 0) if k >= 1.0 else QPointF(orc.x() - g.x(), orc.y() - g.y())
+        if self.geometry() != g:
+            self._tile_moving = True
+            try:
+                self.setMinimumSize(1, 1)
+                self.setMaximumSize(16777215, 16777215)
+                self.setGeometry(g)
+            finally:
+                self._tile_moving = False
+        self.update()
+
+    def _tile_visible_rect(self):
+        """The part of the screen the tile / calendar shows right now."""
+        return QRect(self._anim_rect) if self._anim_rect is not None and 0.0 < self._tk < 1.0 else self.geometry()
+
+    def _tile_apply_position(self, save=True):
+        """Automatic position (top / center / bottom) applies to the tile; 'custom' leaves it where it is."""
+        if self.s.position == "custom":
+            return
+        self._tile_pos = self._tile_clamp(self._preset_pos(self._tile_px(), self._tile_px(), full=False))
+        if self._tk <= 0.0:
+            self._tile_set_anchor()
+        self.s.tile_x, self.s.tile_y = self._tile_pos.x(), self._tile_pos.y()
+        self._tile_apply_geometry()
+        if save:
+            self.ss.save()
+
+    def _tile_switch(self, on):
+        """Tile mode was turned on or off in Settings."""
+        self._tile_stop()
+        if on:
+            g = self.geometry()
+            a, t = self._avail(), self._tile_px()
+            # the calendar folds into its own corner that is nearest to the screen's corner
+            self.s.tile_x = g.left() if g.center().x() < a.center().x() else g.left() + g.width() - t
+            self.s.tile_y = g.top() if g.center().y() < a.center().y() else g.top() + g.height() - t
+            self._tile_active = True
+            self._tk = self._tk_target = 0.0
+            self._tile_load_pos()
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            self._line.hide()
+            self._tile_poll.start()
+            self.relayout()
+        else:
+            g = QRect(self.geometry()) if self._tk >= 1.0 else self._tile_open_rect()
+            self._tile_active = False
+            self._tk = self._tk_target = 1.0
+            self._tile_poll.stop()
+            self._t_hover = self._t_away = None
+            self._coff = QPointF(0, 0)
+            self.unsetCursor()
+            self.relayout()                            # fixed size again
+            if self.s.position == "custom":
+                self.move(g.topLeft())
+                self._fit_to_screen(bool(getattr(self.s, "full_height", False)))
+                self.s.x, self.s.y = self.x(), self.y()
+            self._ah_home = self.pos()
+            self._ah_shown = self._ah_target = 1.0
+        self.ss.save()
+
+    def _tile_size_changed(self):
+        """96 <-> 256 px: the tile keeps the corner the calendar grows from."""
+        t = self._tile_px()
+        if t == self._tile_px_last or self._tile_pos is None:
+            return
+        old, self._tile_px_last = self._tile_px_last, t
+        if self._tk <= 0.0:
+            x = self._tile_pos.x() + (old - t if self._anc[0] == 1 else 0)
+            y = self._tile_pos.y() + (old - t if self._anc[1] == 1 else 0)
+            self._tile_pos = self._tile_clamp(QPoint(x, y))
+            self.s.tile_x, self.s.tile_y = self._tile_pos.x(), self._tile_pos.y()
+            self._tile_set_anchor()
+        self._tile_apply_geometry()
+
+    def _tile_stop(self):
+        self._tile_anim.stop()
+        self._tk_target = self._tk
+        self._tile_press = None
+        self._t_hover = self._t_away = None
+
+    # opening / closing -------------------------------------------------------
+    def _tile_set_target(self, target):
+        if self._tk_target == target and (self._tile_anim.isActive() or self._tk == target):
+            return
+        self._tk_target = target
+        self._tk_from = self._tk
+        self._tk_t0 = time.perf_counter()
+        self._tk_dur = 0.30 if target > self._tk else 0.26
+        self._tile_anim.start()
+
+    def _tile_open(self):
+        if not self._tile_on() or self.user_hidden:
+            return
+        if self._tk <= 0.0:
+            self._tile_set_anchor()
+        self._t_hover = self._t_away = None
+        self._t_open_at = time.monotonic()
+        self._tile_set_target(1.0)
+
+    def _tile_close(self):
+        self._t_hover = self._t_away = None
+        self._tile_set_target(0.0)
+
+    def _tile_step(self):
+        pr = (time.perf_counter() - self._tk_t0) / self._tk_dur
+        if pr >= 1.0:
+            self._tk = self._tk_target
+            self._tile_anim.stop()
+        else:
+            e = _ease_out(pr) if self._tk_target > self._tk_from else _ease_in_out(pr)
+            self._tk = self._tk_from + (self._tk_target - self._tk_from) * e
+        self._tile_apply_geometry()
+
+    def _button_down(self):
+        """Is the primary mouse button held down right now?"""
+        v = winapi.left_button_down()
+        return bool(QApplication.mouseButtons() & Qt.MouseButton.LeftButton) if v is None else v
+
+    def _clear_stale_drag(self):
+        """A press on an empty spot starts a window drag; when the button is up again without any move, Windows
+        reports nothing, so the drag flag would stay on (the tile-mode calendar then never closed). Clear it."""
+        if self._drag_started and not self._button_down():
+            self._drag_started = False
+
+    def _tile_check(self):
+        """Every 30 ms: open after the mouse rested on the tile; close after it has been away for the hide-delay."""
+        if not self._tile_on() or self.user_hidden or not self.isVisible():
+            return
+        self._clear_stale_drag()
+        cur, g = QCursor.pos(), self._tile_visible_rect()
+        if self._tk_target <= 0.0:                                   # the tile (or closing)
+            pressed = self._button_down()
+            if g.contains(cur) and not pressed and winapi.window_under_cursor(int(self.winId())):
+                if self._tk > 0.0:
+                    self._tile_open()                                # the mouse came back while it was closing
+                elif self._t_hover is None:
+                    self._t_hover = time.monotonic()
+                elif time.monotonic() - self._t_hover >= TILE_DWELL:
+                    self._tile_open()
+            else:
+                self._t_hover = None
+        elif self._tk >= 1.0:                                        # the full calendar is open
+            over = g.adjusted(-6, -6, 6, 6).contains(cur)
+            dialog_open = any(w.isVisible() and isinstance(w, QDialog) and getattr(w, "keeps_calendar_open", True)
+                              for w in QApplication.topLevelWidgets())      # (reminder popups do not count)
+            busy = (over or dialog_open or QApplication.activePopupWidget() is not None
+                    or self._press_pos is not None or self._drag_started)
+            if busy:
+                self._t_away = None
+            elif self._t_away is None:
+                self._t_away = time.monotonic()
+            elif time.monotonic() - self._t_away >= self.s.hide_delay:
+                self._tile_close()
+
+    def _tile_mouse_move(self, e):
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("")
+        if (self._tile_press is not None and self._tk <= 0.0 and (e.buttons() & Qt.MouseButton.LeftButton)
+                and (e.position() - self._tile_press).manhattanLength() > 6):
+            self._tile_press = None
+            if not self.s.locked and self.windowHandle() is not None:
+                self._drag_started = True
+                self.windowHandle().startSystemMove()
+
+    # moving the tile / the open calendar by hand ----------------------------------
+    def _tile_user_moved(self):
+        if self._tk <= 0.0 and self._tk_target <= 0.0:
+            self._tile_pos = self.pos()
+        elif self._tk >= 1.0:
+            self._tile_pos = self._tile_pos_from_open(self.geometry())
+        else:
+            return
+        if self._drag_started and self.s.position != "custom":
+            self.s.position = "custom"
+            self.ss.save()
+        self._glass_timer.start(60)
+        self._save_pos_timer.start(500)
+
+    def _tile_save_position(self):
+        self._drag_started = False
+        if not self.isVisible() or self._tile_pos is None:
+            return
+        if self._tk <= 0.0 and self._tk_target <= 0.0:
+            fixed = self._tile_clamp(self._tile_pos)
+            if fixed != self._tile_pos:
+                self._tile_pos = fixed
+                self._tile_apply_geometry()
+        elif self._tk >= 1.0:
+            self._tile_pos = self._tile_clamp(self._tile_pos)
+            self._tile_apply_geometry()                              # also pulls a dragged calendar back into view
+        else:
+            return
+        self.s.tile_x, self.s.tile_y = self._tile_pos.x(), self._tile_pos.y()
+        self.ss.save()
+
+    # drawing the tile ---------------------------------------------------------------
+    def _tline(self, p, txt, px, weight, color, rect, rtl, minpx=8):
+        """One centred line of text, made smaller if it does not fit the width."""
+        f = make_font(px, weight)
+        fm = QFontMetrics(f)
+        while px > minpx and fm.horizontalAdvance(txt) > rect.width():
+            px -= 1
+            f = make_font(px, weight)
+            fm = QFontMetrics(f)
+        p.setFont(f)
+        p.setPen(color)
+        p.setLayoutDirection(Qt.LayoutDirection.RightToLeft if rtl else Qt.LayoutDirection.LeftToRight)
+        p.drawText(rect, int(Qt.AlignmentFlag.AlignCenter) | int(Qt.TextFlag.TextSingleLine), txt)
+
+    def _draw_tile(self, p, t, R):
+        """Today's date on the tile R: day number, month name, weekday (256 px: also the other two calendars)."""
+        cal, d, adj = self.cal, self.today, self.s.hijri_adjust
+        y, m, dd = calview.ymd(cal, d, adj)
+        rtl = cal != "gregorian"
+        text, sub = qcolor(t.text), qcolor(t.sub)
+        accent = self._on_theme(self._accent())
+        W, x0, y0 = R.width(), R.x(), R.y()
+        month, num, wd = calview.month_name(cal, m), calview.num(cal, dd), self._weekday(cal, d)
+        if W < 200:                                                  # 96 px
+            self._tline(p, month, 14, QFont.Weight.DemiBold, sub, QRectF(x0 + 6, y0 + 7, W - 12, 20), rtl)
+            self._tline(p, num, 46, QFont.Weight.Bold, accent, QRectF(x0, y0 + 24, W, 50), rtl)
+            self._tline(p, wd, 14, QFont.Weight.Medium, text, QRectF(x0 + 6, y0 + W - 27, W - 12, 20), rtl)
+            return
+        self._tline(p, month, 28, QFont.Weight.Bold, text, QRectF(x0 + 16, y0 + 12, W - 32, 38), rtl)       # 256 px
+        self._tline(p, num, 100, QFont.Weight.Bold, accent, QRectF(x0, y0 + 46, W, 106), rtl)
+        self._tline(p, wd, 21, QFont.Weight.Medium, sub, QRectF(x0 + 16, y0 + 148, W - 32, 30), rtl)
+        p.setPen(QPen(qcolor(t.line), 1))
+        p.drawLine(QPointF(x0 + 28, y0 + 186), QPointF(x0 + W - 28, y0 + 186))
+        c1, c2 = calview.others(cal)
+        for c, (dy, hh, px, col) in zip((c1, c2), ((192, 28, 17, text), (220, 26, 15, sub))):
+            txt, rx = self._fmt_date(c, d)
+            self._tline(p, txt, px, QFont.Weight.Medium, col, QRectF(x0 + 12, y0 + dy, W - 24, hh), rx)

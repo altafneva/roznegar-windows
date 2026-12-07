@@ -1,0 +1,606 @@
+import json
+import os
+import sys
+import tempfile
+import unittest
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from app import calview, hijri, holidays, hotkey, i18n, jalali, repeat  # noqa: E402
+from app.notes import NoteStore  # noqa: E402
+from app.repeat import make_rule  # noqa: E402
+
+# Official non-weekly holidays of Iranian year 1405 (month, day), taken from the published calendar.
+OFFICIAL_1405 = {
+    (1, 1), (1, 2), (1, 3), (1, 4), (1, 12), (1, 13), (1, 25),
+    (3, 6), (3, 14), (3, 15), (4, 3), (4, 4),
+    (5, 13), (5, 21), (5, 22), (5, 30), (6, 8), (8, 22),
+    (10, 2), (10, 16), (11, 4), (11, 22), (12, 9), (12, 19), (12, 20), (12, 29),
+}
+
+
+class JalaliTests(unittest.TestCase):
+    def test_known_dates(self):
+        self.assertEqual(jalali.to_jalali(date(2026, 3, 21)), (1405, 1, 1))
+        self.assertEqual(jalali.to_jalali(date(2026, 10, 23)), (1405, 8, 1))
+        self.assertEqual(jalali.to_jalali(date(2026, 11, 7)), (1405, 8, 16))
+        self.assertEqual(jalali.to_jalali(date(2027, 3, 20)), (1405, 12, 29))
+        self.assertEqual(jalali.to_jalali(date(2026, 3, 20)), (1404, 12, 29))
+
+    def test_roundtrip_and_lengths(self):
+        d = date(2020, 1, 1)
+        for _ in range(0, 365 * 40):
+            y, m, dd = jalali.to_jalali(d)
+            self.assertEqual(jalali.from_jalali(y, m, dd), d)
+            d += timedelta(days=1)
+        self.assertEqual(jalali.month_length(1405, 12), 29)
+        self.assertEqual(jalali.month_length(1403, 12), 30)
+        self.assertEqual(jalali.month_length(1405, 8), 30)
+
+    def test_against_jdatetime(self):
+        try:
+            import jdatetime
+        except ImportError:
+            self.skipTest("jdatetime not installed")
+        d = date(2000, 1, 1)
+        for _ in range(0, 365 * 50):
+            j = jdatetime.date.fromgregorian(date=d)
+            self.assertEqual(jalali.to_jalali(d), (j.year, j.month, j.day), d)
+            d += timedelta(days=1)
+
+
+class HijriTests(unittest.TestCase):
+    def test_anchor_dates(self):
+        self.assertEqual(hijri.hijri_for(date(2026, 11, 7)), (1448, 5, 27))
+        self.assertEqual(hijri.hijri_for(date(2026, 10, 23)), (1448, 5, 12))
+        self.assertEqual(hijri.hijri_for(date(2026, 11, 21)), (1448, 6, 11))
+        self.assertEqual(hijri.hijri_for(date(2026, 6, 16)), (1448, 1, 1))
+        self.assertEqual(hijri.hijri_for(date(2027, 3, 10)), (1448, 10, 1))
+        self.assertEqual(hijri.hijri_for(date(2027, 3, 20)), (1448, 10, 11))
+
+    def test_continuous_and_valid(self):
+        d = date(2026, 3, 21)
+        prev = hijri.hijri_for(d)
+        for _ in range(0, 700):
+            d += timedelta(days=1)
+            cur = hijri.hijri_for(d)
+            self.assertTrue(1 <= cur[2] <= 30, (d, cur))
+            if cur[2] == 1:
+                self.assertIn(prev[2], (29, 30), (d, prev, cur))
+            else:
+                self.assertEqual((cur[0], cur[1], cur[2]), (prev[0], prev[1], prev[2] + 1), (d, prev, cur))
+            prev = cur
+
+    def test_adjust(self):
+        self.assertEqual(hijri.hijri_for(date(2026, 11, 7), 1)[2], 28)
+        self.assertEqual(hijri.hijri_for(date(2026, 11, 7), -1)[2], 26)
+
+
+class HolidayTests(unittest.TestCase):
+    def test_1405_matches_official_list(self):
+        found = set()
+        d = date(2026, 3, 21)
+        while d <= date(2027, 3, 20):
+            if holidays.holidays_for(d):
+                _y, m, dd = jalali.to_jalali(d)
+                found.add((m, dd))
+            d += timedelta(days=1)
+        self.assertEqual(found - OFFICIAL_1405, set(), "extra holidays")
+        self.assertEqual(OFFICIAL_1405 - found, set(), "missing holidays")
+
+    def test_aban_22(self):
+        self.assertEqual(holidays.holidays_for(date(2026, 11, 13)), ["شهادت حضرت فاطمه زهرا (س)"])
+        self.assertEqual(holidays.holidays_for(date(2026, 11, 7)), [])
+
+
+class NoteTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "notes.json"
+        self.store = NoteStore(self.path)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def hits(self, note, start, days):
+        return [d for d in (start + timedelta(days=i) for i in range(days)) if self.store.matches(note, d)]
+
+    def test_none_repeat(self):
+        self.store.add(date(2026, 11, 7), "a")
+        self.assertEqual(len(self.store.notes_for(date(2026, 11, 7))), 1)
+        self.assertEqual(len(self.store.notes_for(date(2027, 11, 7))), 0)
+
+    def test_legacy_string_rules(self):
+        self.store.add(date(2026, 11, 7), "bday", "gregorian")
+        self.assertEqual(len(self.store.notes_for(date(2030, 11, 7))), 1)
+        self.assertEqual(len(self.store.notes_for(date(2025, 11, 7))), 0)     # before creation
+        self.assertEqual(len(self.store.notes_for(date(2027, 11, 8))), 0)
+
+    def test_gregorian_leap_day(self):
+        self.store.add(date(2028, 2, 29), "leap", "gregorian")
+        self.assertEqual(len(self.store.notes_for(date(2029, 2, 28))), 1)
+        self.assertEqual(len(self.store.notes_for(date(2032, 2, 29))), 1)
+        self.assertEqual(len(self.store.notes_for(date(2032, 2, 28))), 0)
+
+    def test_hijri_yearly(self):
+        self.store.add(date(2026, 11, 7), "lunar", "hijri")   # 27 Jumada I 1448
+        hits = [d for d in (date(2027, 10, 1) + timedelta(days=i) for i in range(60)) if self.store.notes_for(d)]
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hijri.hijri_for(hits[0])[1:], (5, 27))
+        self.assertEqual(len(self.store.notes_for(date(2027, 11, 7))), 0)
+
+    def test_every_n_days(self):
+        n = self.store.add(date(2026, 11, 7), "x", make_rule("days", date(2026, 11, 7), n=10))
+        self.assertEqual(self.hits(n, date(2026, 11, 7), 31),
+                         [date(2026, 11, 7), date(2026, 11, 17), date(2026, 11, 27), date(2026, 12, 7)])
+
+    def test_every_two_weeks_on_thursday(self):
+        start = date(2026, 11, 5)       # a Thursday
+        n = self.store.add(start, "x", make_rule("weeks", start, n=2))
+        self.assertEqual(self.hits(n, start, 30), [date(2026, 11, 5), date(2026, 11, 19), date(2026, 12, 3)])
+
+    def test_weekly_multiple_weekdays(self):
+        start = date(2026, 11, 7)       # Saturday = 0, Wednesday = 4
+        n = self.store.add(start, "x", make_rule("weeks", start, n=1, weekdays=[0, 4]))
+        self.assertEqual(self.hits(n, start, 8),
+                         [date(2026, 11, 7), date(2026, 11, 11), date(2026, 11, 14)])
+
+    def test_monthly_solar_with_short_month_fallback(self):
+        start = jalali.from_jalali(1405, 1, 31)          # 31 Farvardin
+        n = self.store.add(start, "x", make_rule("months", start, cal="solar"))
+        # Mehr..Esfand have 30 days: 31st does not exist -> last day of month; Esfand 1405 has 29 days
+        self.assertTrue(self.store.matches(n, jalali.from_jalali(1405, 7, 30)))
+        self.assertFalse(self.store.matches(n, jalali.from_jalali(1405, 7, 29)))
+        self.assertTrue(self.store.matches(n, jalali.from_jalali(1405, 12, 29)))
+        self.assertTrue(self.store.matches(n, jalali.from_jalali(1405, 2, 31)))
+
+    def test_monthly_gregorian_31st(self):
+        start = date(2026, 1, 31)
+        n = self.store.add(start, "x", make_rule("months", start, cal="gregorian"))
+        self.assertTrue(self.store.matches(n, date(2026, 2, 28)))
+        self.assertTrue(self.store.matches(n, date(2026, 4, 30)))
+        self.assertFalse(self.store.matches(n, date(2026, 2, 27)))
+
+    def test_every_three_months_hijri(self):
+        start = date(2026, 11, 7)       # 27 Jumada I 1448
+        n = self.store.add(start, "x", make_rule("months", start, n=3, cal="hijri"))
+        hits = self.hits(n, start, 140)
+        self.assertEqual([hijri.hijri_for(d)[1:] for d in hits], [(5, 27), (8, 27)])
+
+    def test_solar_yearly(self):
+        start = jalali.from_jalali(1405, 8, 16)
+        n = self.store.add(start, "x", make_rule("years", start, cal="solar"))
+        self.assertTrue(self.store.matches(n, jalali.from_jalali(1406, 8, 16)))
+        self.assertFalse(self.store.matches(n, jalali.from_jalali(1406, 8, 17)))
+
+    def test_first_friday_and_last_thursday(self):
+        start = date(2026, 11, 6)       # first Friday of Nov 2026
+        n = self.store.add(start, "x", make_rule("nth_weekday", start, nth=1, wd=6, cal="gregorian"))
+        self.assertEqual([d for d in self.hits(n, start, 70)], [date(2026, 11, 6), date(2026, 12, 4), date(2027, 1, 1)])
+        last = self.store.add(date(2026, 11, 26), "y", make_rule("nth_weekday", date(2026, 11, 26), nth=-1, wd=5))
+        self.assertEqual(self.hits(last, date(2026, 11, 26), 40), [date(2026, 11, 26), date(2026, 12, 31)])
+
+    def test_end_rules(self):
+        start = date(2026, 11, 7)
+        n = self.store.add(start, "x", make_rule("days", start, n=1, end="count", end_count=3))
+        self.assertEqual(len(self.hits(n, start, 20)), 3)
+        m = self.store.add(start, "y", make_rule("days", start, n=1, end="date", end_date="2026-11-10"))
+        self.assertEqual(len(self.hits(m, start, 20)), 4)
+
+    def test_age(self):
+        start = date(2026, 11, 7)
+        r = make_rule("years", start, cal="gregorian", origin=1996)
+        self.assertEqual(repeat.age_on(r, date(2026, 11, 7)), 30)
+        self.assertEqual(repeat.age_on(r, date(2027, 11, 7)), 31)
+        self.assertIsNone(repeat.age_on(make_rule("years", start), date(2027, 11, 7)))
+
+    def test_done_checklist_skip_drop(self):
+        d = date(2026, 11, 7)
+        n = self.store.add(d, "x", make_rule("days", d, n=1))
+        self.store.set_done(n, d, True)
+        self.assertTrue(self.store.is_done(n, d))
+        self.assertFalse(self.store.is_done(n, d + timedelta(days=1)))          # done is per occurrence
+        c = self.store.add(d, "list", items=["a", "b"])
+        self.store.set_item(c, d, 0, True)
+        self.assertFalse(self.store.is_done(c, d))
+        self.store.set_item(c, d, 1, True)
+        self.assertTrue(self.store.is_done(c, d))
+        self.store.skip_occurrence(n, d + timedelta(days=2))
+        self.assertFalse(self.store.matches(n, d + timedelta(days=2)))
+        self.assertTrue(self.store.matches(n, d + timedelta(days=3)))
+        self.store.drop(n)
+        self.assertEqual(self.store.notes_for(d + timedelta(days=3)), [])
+        self.store.restore(n)
+        self.assertTrue(self.store.matches(n, d + timedelta(days=3)))
+
+    def test_persistence_roundtrip_and_legacy_file(self):
+        self.store.add(date(2026, 11, 7), "persist", "gregorian", color="#E5484D", rtime="09:30")
+        again = NoteStore(self.path)
+        self.assertEqual(again.notes[0].color, "#E5484D")
+        self.assertEqual(again.notes[0].rule["kind"], "years")
+        legacy = Path(self.tmp.name) / "old.json"
+        legacy.write_text(json.dumps({"version": 1, "notes": [
+            {"id": "a1", "text": "old hijri", "repeat": "hijri", "greg": "2026-11-07", "hm": 5, "hd": 27, "created": "2026-11-07T10:00:00"},
+            {"id": "a2", "text": "old greg", "repeat": "gregorian", "greg": "2026-11-07", "hm": None, "hd": None},
+            {"id": "a3", "text": "old once", "repeat": "none", "greg": "2026-11-07"}]}), encoding="utf-8")
+        old = NoteStore(legacy)
+        self.assertEqual({n.id: n.rule["kind"] for n in old.notes}, {"a1": "years", "a2": "years", "a3": "none"})
+        self.assertTrue(old.matches(old.notes[2], date(2026, 11, 7)))
+
+    def test_export_import(self):
+        self.store.add(date(2026, 11, 7), "persist", "gregorian")
+        out = Path(self.tmp.name) / "backup.json"
+        self.store.export_to(out)
+        other = NoteStore(Path(self.tmp.name) / "other.json")
+        self.assertEqual(other.import_from(out), 1)
+        self.assertEqual(other.import_from(out), 0)
+
+    def test_update_and_delete(self):
+        n = self.store.add(date(2026, 11, 7), "old")
+        self.store.update(n.id, text="new", rule=make_rule("years", date(2026, 11, 7)))
+        self.assertEqual(self.store.notes[0].text, "new")
+        self.assertEqual(len(self.store.notes_for(date(2027, 11, 7))), 1)
+        self.store.delete(n.id)
+        self.assertEqual(self.store.notes, [])
+        self.assertIn(n.id, self.store.deleted)
+
+    def test_highlight_field_and_legacy_default(self):
+        n = self.store.add(date(2026, 11, 7), "x", highlight="dot")
+        self.assertEqual(NoteStore(self.path).notes[0].highlight, "dot")
+        legacy = Path(self.tmp.name) / "old2.json"
+        legacy.write_text(json.dumps({"version": 2, "notes": [
+            {"id": "z", "text": "old", "greg": "2026-11-07", "rule": {"kind": "none", "n": 1, "end": "never"}}]}), encoding="utf-8")
+        self.assertEqual(NoteStore(legacy).notes[0].highlight, "full")     # notes made earlier keep their look
+
+    def test_search(self):
+        self.store.add(date(2026, 11, 7), "Dentist appointment")
+        self.store.add(date(2026, 11, 8), "buy milk", items=["bread", "eggs"])
+        self.assertEqual([n.text for n in self.store.search("dent")], ["Dentist appointment"])
+        self.assertEqual([n.text for n in self.store.search("EGGS")], ["buy milk"])
+        self.assertEqual(len(self.store.search("")), 2)
+
+
+class ReminderTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = NoteStore(Path(self.tmp.name) / "notes.json")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_due_snooze_ack_and_missed(self):
+        d = date(2026, 11, 7)
+        n = self.store.add(d, "call", rtime="09:00")
+        self.assertEqual(self.store.due_reminders(datetime(2026, 11, 7, 8, 59)), [])
+        due = self.store.due_reminders(datetime(2026, 11, 7, 9, 1))
+        self.assertEqual([(x[0].id, x[1]) for x in due], [(n.id, d)])
+        # snooze 30 minutes
+        self.store.snooze(n, d, datetime(2026, 11, 7, 9, 31))
+        self.assertEqual(self.store.due_reminders(datetime(2026, 11, 7, 9, 20)), [])
+        self.assertEqual(len(self.store.due_reminders(datetime(2026, 11, 7, 9, 32))), 1)
+        # missed: app was closed, next start is 3 days later -> still pending
+        self.assertEqual(len(self.store.due_reminders(datetime(2026, 11, 10, 8, 0))), 1)
+        self.store.ack(n, d)
+        self.assertEqual(self.store.due_reminders(datetime(2026, 11, 10, 8, 0)), [])
+
+    def test_done_and_repeating(self):
+        d = date(2026, 11, 7)
+        n = self.store.add(d, "pill", make_rule("days", d, n=1), rtime="08:00")
+        now = datetime(2026, 11, 8, 8, 5)
+        keys = sorted(x[1] for x in self.store.due_reminders(now))
+        self.assertEqual(keys, [date(2026, 11, 7), date(2026, 11, 8)])
+        self.store.set_done(n, date(2026, 11, 7), True)
+        self.assertEqual([x[1] for x in self.store.due_reminders(now)], [date(2026, 11, 8)])
+
+    def test_long_snooze_beyond_lookback(self):
+        d = date(2026, 11, 7)
+        n = self.store.add(d, "x", rtime="09:00")
+        self.store.snooze(n, d, datetime(2026, 11, 30, 9, 0))
+        self.assertEqual(len(self.store.due_reminders(datetime(2026, 11, 30, 9, 1))), 1)
+
+
+class SyncTests(unittest.TestCase):
+    def test_merge_by_id_newest_wins_and_deletions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            shared = Path(tmp) / "shared" / "notes.json"
+            shared.parent.mkdir()
+            a = NoteStore(shared)
+            n1 = a.add(date(2026, 11, 7), "one")
+            n2 = a.add(date(2026, 11, 8), "two")
+            # computer B starts from a copy of the file (as a sync service would do)
+            b = NoteStore(shared)
+            b.update(n1.id, text="one (edited on B)")
+            b.delete(n2.id)
+            b.add(date(2026, 11, 9), "three (B)")
+            # computer A did not know about B's changes yet and adds a note, then saves
+            a.add(date(2026, 11, 10), "four (A)")
+            texts = sorted(n.text for n in NoteStore(shared).notes)
+            self.assertEqual(texts, ["four (A)", "one (edited on B)", "three (B)"])
+            # A picks up the external change by itself
+            a.merge_disk()
+            self.assertEqual(sorted(n.text for n in a.notes), texts)
+
+    def test_check_external_and_set_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            local = NoteStore(Path(tmp) / "local.json")
+            local.add(date(2026, 11, 7), "mine")
+            remote_path = Path(tmp) / "sync" / "notes.json"
+            remote_path.parent.mkdir()
+            other = NoteStore(remote_path)
+            other.add(date(2026, 11, 8), "theirs")
+            local.set_path(remote_path)           # moving to the synced folder merges both sets
+            self.assertEqual(sorted(n.text for n in local.notes), ["mine", "theirs"])
+            self.assertEqual(sorted(n.text for n in NoteStore(remote_path).notes), ["mine", "theirs"])
+            other2 = NoteStore(remote_path)
+            other2.add(date(2026, 11, 9), "later")
+            self.assertTrue(local.check_external())
+            self.assertEqual(len(local.notes), 3)
+            self.assertFalse(local.check_external())
+
+    def test_backups_keep_last_ten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s = NoteStore(Path(tmp) / "notes.json")
+            s.add(date(2026, 11, 7), "x")
+            bdir = Path(tmp) / "backups"
+            bdir.mkdir()
+            for i in range(14):
+                (bdir / f"notes-202601{i + 1:02d}-120000.json").write_text("{}", encoding="utf-8")
+            made = s.backup()
+            self.assertIsNotNone(made)
+            self.assertEqual(len(list(bdir.glob("notes-*.json"))), 10)
+            self.assertIsNone(s.backup())            # only one per day
+
+
+class CalviewTests(unittest.TestCase):
+    def test_month_grids(self):
+        self.assertEqual(len(calview.month_days("solar", 1405, 8)), 30)
+        self.assertEqual(calview.month_days("gregorian", 2026, 11)[0], date(2026, 11, 1))
+        self.assertEqual(len(calview.month_days("gregorian", 2028, 2)), 29)
+        h = calview.month_days("hijri", 1448, 5)
+        self.assertEqual((h[0], len(h)), (date(2026, 10, 12), 30))
+        self.assertEqual(hijri.hijri_to_date(1448, 5, 27), date(2026, 11, 7))
+        self.assertIsNone(hijri.hijri_to_date(1448, 2, 30))       # Safar 1448 has 29 days
+
+    def test_navigation_and_others(self):
+        self.assertEqual(calview.add_months("gregorian", 2026, 12, 1), (2027, 1))
+        self.assertEqual(calview.add_months("hijri", 1448, 1, -1), (1447, 12))
+        self.assertEqual(calview.others("gregorian"), ("solar", "hijri"))
+        self.assertEqual(calview.others("hijri"), ("solar", "gregorian"))
+
+    def test_language(self):
+        i18n.set_lang("en")
+        try:
+            self.assertEqual(calview.title("solar", 1405, 8), "Aban 1405")
+            self.assertEqual(calview.month_name("hijri", 5), "Jumada I")
+            self.assertEqual(holidays.holidays_for(date(2026, 11, 13)), ["Martyrdom of Fatima al-Zahra"])
+        finally:
+            i18n.set_lang("fa")
+        self.assertEqual(calview.title("solar", 1405, 8), "آبان ۱۴۰۵")
+
+
+class PrayerTests(unittest.TestCase):
+    def test_tehran_times_are_plausible_and_ordered(self):
+        from app import prayer
+        c = prayer.CITIES[0]
+        t = prayer.times_for(date(2026, 11, 8), c[2], c[3])
+        hm = {k: v.hour * 60 + v.minute for k, v in t.items()}
+        self.assertTrue(hm["fajr"] < hm["sunrise"] < hm["dhuhr"] < hm["sunset"] < hm["maghrib"])
+        self.assertAlmostEqual(hm["dhuhr"], 11 * 60 + 48, delta=5)       # solar noon in Tehran in early November
+        self.assertAlmostEqual(hm["sunrise"], 6 * 60 + 33, delta=5)
+        self.assertAlmostEqual(hm["sunset"], 17 * 60 + 3, delta=5)
+        summer = prayer.times_for(date(2026, 6, 21), c[2], c[3])
+        self.assertGreaterEqual(summer["sunset"].hour, 19)                   # long summer day
+        self.assertEqual(prayer.next_key(t, t["sunrise"].replace(minute=0)), "sunrise")
+
+    def test_every_city_has_all_times(self):
+        from app import prayer
+        for fa_, en, lat, lng, tz in prayer.CITIES:
+            self.assertEqual(len(prayer.times_for(date(2026, 12, 21), lat, lng)), 7, en)
+
+
+class ReviewTests(unittest.TestCase):
+    def test_week_review_split(self):
+        from app.review import week_review, week_start
+        with tempfile.TemporaryDirectory() as tmp:
+            st = NoteStore(Path(tmp) / "n.json")
+            today = date(2026, 11, 8)                       # Sunday
+            start = week_start(today)
+            self.assertEqual(start, date(2026, 11, 7))      # Saturday
+            a = st.add(date(2026, 11, 7), "finished")
+            st.set_done(a, date(2026, 11, 7), True)
+            st.add(date(2026, 11, 10), "later this week")
+            st.add(date(2026, 11, 1), "late")                # overdue
+            st.add(date(2026, 8, 1), "ancient")              # older than 30 days: not listed
+            c = st.add(date(2026, 11, 2), "skipped")
+            st.skip_occurrence(c, date(2026, 11, 2))
+            r = week_review(st, start, 0, today)
+            self.assertEqual([n.text for n, _ in r["done"]], ["finished"])
+            self.assertEqual([n.text for n, _ in r["todo"]], ["later this week"])
+            self.assertEqual([n.text for n, _ in r["overdue"]], ["late"])
+            self.assertEqual(r["total"], 2)
+
+
+class ChecklistTextTests(unittest.TestCase):
+    def test_split(self):
+        from app.dialogs import split_checklist
+        self.assertEqual(split_checklist("- buy milk", ""), ("buy milk", []))
+        self.assertEqual(split_checklist("Shopping\n- bread\n* eggs\n[ ] tea", ""), ("Shopping", ["bread", "eggs", "tea"]))
+        self.assertEqual(split_checklist("Call", "one"), ("Call", ["one"]))
+        self.assertEqual(split_checklist("", "only item"), ("only item", []))
+        self.assertEqual(split_checklist("plain note", ""), ("plain note", []))
+
+
+class ToolTests(unittest.TestCase):
+    def test_solar_difference(self):
+        from app.tools import solar_difference
+        self.assertEqual(solar_difference(date(2026, 11, 7), date(2026, 11, 7)), (0, 0, 0))
+        self.assertEqual(solar_difference(date(2026, 3, 21), date(2027, 3, 21)), (1, 0, 0))
+        self.assertEqual(solar_difference(date(2026, 11, 7), date(2027, 3, 20)), (0, 4, 13))
+
+    def test_hotkey_parse(self):
+        self.assertEqual(hotkey.parse("Ctrl+Alt+C"), (3, ord("C")))
+        self.assertIsNone(hotkey.parse("C"))
+        self.assertEqual(hotkey.parse("Ctrl+Shift+F5"), (6, 0x74))
+
+
+class ExportTests(unittest.TestCase):
+    def test_export_files(self):
+        import tempfile
+        from pathlib import Path
+        from PySide6.QtWidgets import QApplication
+        _app = QApplication.instance() or QApplication([])
+        from app import export
+        from app.settings import SettingsStore
+        tmp = Path(tempfile.mkdtemp())
+        st = NoteStore(tmp / "n.json"); ss = SettingsStore(tmp / "s.json")
+        st.add(date(2026, 11, 3), "test")
+        export.export_pdf(tmp / "a.pdf", st, ss, "solar", [(1405, 8)])
+        export.export_excel(tmp / "a.xlsx", st, ss, "solar", [(1405, 8)])
+        self.assertGreater((tmp / "a.pdf").stat().st_size, 1000)
+        import openpyxl
+        self.assertEqual(len(openpyxl.load_workbook(tmp / "a.xlsx").sheetnames), 2)
+
+
+class PrayerMethodTests(unittest.TestCase):
+    def test_methods_and_india(self):
+        from app import prayer
+        d = date(2026, 11, 8)
+        tehran = prayer.times_for(d, 35.6892, 51.3890, 3.5, "tehran")
+        qom = prayer.times_for(d, 35.6892, 51.3890, 3.5, "qom")
+        mwl = prayer.times_for(d, 35.6892, 51.3890, 3.5, "mwl")
+        self.assertLess(qom["fajr"], tehran["fajr"] + timedelta(minutes=30))
+        self.assertNotEqual(qom["fajr"], tehran["fajr"])
+        self.assertEqual(mwl["maghrib"], mwl["sunset"])            # Sunni methods: Maghrib at sunset
+        self.assertGreater(tehran["maghrib"], tehran["sunset"])
+        names = [c[1] for c in prayer.CITIES]
+        for n in ("Delhi", "Mumbai", "Kozhikode", "Srinagar"):
+            self.assertIn(n, names)
+        c = prayer.CITIES[names.index("Delhi")]
+        t = prayer.times_for(d, c[2], c[3], c[4])
+        self.assertTrue(6 <= t["sunrise"].hour <= 7 and 17 <= t["sunset"].hour <= 18, t)
+        self.assertEqual(prayer.location(-1, ("X", 1.0, 2.0, 3.0))[0], "X")
+
+    def test_asr_isha(self):
+        from app import prayer
+        d = date(2026, 11, 8)
+        t = prayer.times_for(d, 28.6139, 77.2090, 5.5, "mwl")
+        h = prayer.times_for(d, 28.6139, 77.2090, 5.5, "mwl", True)
+        self.assertTrue(t["dhuhr"] < t["asr"] < t["sunset"] <= t["maghrib"] < t["isha"], t)
+        self.assertTrue(15 <= t["asr"].hour <= 16, t["asr"])
+        self.assertGreater(h["asr"], t["asr"])                      # Hanafi Asr is later
+        self.assertTrue(18 <= t["isha"].hour <= 19, t["isha"])
+        mk = prayer.times_for(d, 21.3891, 39.8579, 3, "makkah")
+        self.assertEqual(int((mk["isha"] - mk["sunset"]).total_seconds() // 60), 90)
+        th = prayer.times_for(d, 35.6892, 51.3890, 3.5, "tehran")
+        self.assertEqual(set(th), set(prayer.KEYS))
+
+
+class ExchangeExportTests(unittest.TestCase):
+    def test_ics_and_csv(self):
+        import tempfile
+        from datetime import date, timedelta
+        from pathlib import Path
+        from app import export_tasks as X
+        from app.notes import NoteStore
+        st = NoteStore(Path(tempfile.mkdtemp()) / "n.json")
+        t = date(2026, 11, 9)
+        st.add(t, "Buy food", None, 0, items=["milk", "eggs"], rtime="09:30")
+        st.add(t + timedelta(days=1), "Call, mom; now", {"kind": "days", "n": 2, "end": "never", "ay": 2026, "am": 11,
+                                                         "ad": 10, "cal": "gregorian"}, 0)
+        ics = X.build_ics(st, 0, t, t + timedelta(days=4))
+        self.assertIn("BEGIN:VALARM", ics)
+        self.assertIn("SUMMARY:Call\\, mom\\; now", ics)
+        self.assertTrue(all(len(line.encode()) <= 75 for line in ics.split("\r\n")))
+        p = Path(tempfile.mkdtemp()) / "t.csv"
+        X.export_todoist(p, st, 0, t, t + timedelta(days=4))
+        rows = p.read_text(encoding="utf-8-sig").splitlines()
+        self.assertTrue(rows[0].startswith("TYPE,CONTENT"))
+        self.assertIn("task,milk,,4,2,,,,,", rows)
+
+    def test_single_note_box(self):
+        from app.dialogs import compose_text, split_checklist
+        from app.notes import Note
+        n = Note(id="1", text="Shop", greg="2026-11-09", items=["a", "b"])
+        box = compose_text(n)
+        self.assertEqual(box, "Shop\n- a\n- b")
+        self.assertEqual(split_checklist(box, ""), ("Shop", ["a", "b"]))
+        # no title typed: the first line names the checklist, and editing shows it only once
+        t, items = split_checklist("- milk\n- eggs", "")
+        self.assertEqual((t, items), ("milk", ["milk", "eggs"]))
+        self.assertEqual(compose_text(Note(id="2", text=t, greg="2026-11-09", items=items)), "- milk\n- eggs")
+
+
+
+class TestNewSettings(unittest.TestCase):
+    def test_validation(self):
+        from app.settings import SettingsStore
+        pth = Path(tempfile.mkdtemp()) / "s.json"
+        pth.write_text(json.dumps({"position": "nope", "pos_side": "up", "hide_delay": 99, "last_preset": "x"}))
+        d = SettingsStore(pth).data
+        self.assertEqual((d.position, d.pos_side, d.hide_delay, d.last_preset), ("custom", "right", 5.0, "top"))
+        self.assertTrue(d.edge_line)
+
+
+class TestReminderDateAndThemes(unittest.TestCase):
+    def test_reminder_days_before(self):
+        from datetime import date, datetime
+        from app.notes import NoteStore
+        st = NoteStore(Path(tempfile.mkdtemp()) / "n.json")
+        n = st.add(date(2026, 11, 10), "event", rtime="09:00", roffset=1)
+        self.assertEqual(st.due_reminders(datetime(2026, 11, 8, 23, 0)), [])
+        self.assertEqual(st.due_reminders(datetime(2026, 11, 9, 8, 59)), [])
+        due = st.due_reminders(datetime(2026, 11, 9, 9, 1))
+        self.assertEqual([(x[1], x[2]) for x in due], [(date(2026, 11, 10), datetime(2026, 11, 9, 9, 0))])
+        st.ack(n, date(2026, 11, 10))
+        self.assertEqual(st.due_reminders(datetime(2026, 11, 10, 12, 0)), [])
+        m = st.add(date(2026, 11, 10), "late", rtime="09:00", roffset=-2)      # reminder after the event
+        self.assertEqual(st.due_reminders(datetime(2026, 11, 11, 12, 0)), [])
+        self.assertEqual(len(st.due_reminders(datetime(2026, 11, 12, 9, 0))), 1)
+        st2 = NoteStore(st.path)                                              # saved and loaded again
+        self.assertEqual({x.text: x.roffset for x in st2.notes}, {"event": 1, "late": -2})
+
+    def test_themes_and_corner_setting(self):
+        from app.settings import SettingsStore
+        from app.themes import THEMES
+        self.assertEqual(len(THEMES), 18)
+        for t in THEMES.values():
+            self.assertTrue(len(t.base) == 3 and len(t.text) == 4 and t.label and t.label_en)
+        pth = Path(tempfile.mkdtemp()) / "s.json"
+        pth.write_text(json.dumps({"square_corners": True}))
+        self.assertEqual(SettingsStore(pth).data.corner_radius, 0)
+        pth.write_text(json.dumps({"corner_radius": 99}))
+        self.assertEqual(SettingsStore(pth).data.corner_radius, 30)
+
+
+class TestWallpaperTheme(unittest.TestCase):
+    def test_dominant_colour_and_modes(self):
+        import os
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtGui import QColor, QImage, QPainter
+        from app import themes
+        img = QImage(200, 100, QImage.Format.Format_RGB32)
+        img.fill(QColor(20, 60, 160))                      # mostly blue
+        p = QPainter(img)
+        p.fillRect(0, 0, 50, 100, QColor(240, 240, 240))   # a quarter is near white
+        p.end()
+        r, g, b = themes.dominant_color(img)
+        self.assertTrue(b > 120 and b > r + 60 and b > g + 60, (r, g, b))
+        lum = lambda t: 0.299 * t[0] + 0.587 * t[1] + 0.114 * t[2]
+        auto = themes.wallpaper_theme("wall_solid", (r, g, b), "auto")
+        light = themes.wallpaper_theme("wall_solid", (r, g, b), "light")
+        dark = themes.wallpaper_theme("wall_glass", (250, 240, 200), "dark")
+        self.assertTrue(auto.dark and lum(auto.base) < 90 and auto.text[:3] == (255, 255, 255) and not auto.glass)
+        self.assertTrue(not light.dark and lum(light.base) > 200 and lum(light.text) < 80)
+        self.assertTrue(dark.dark and dark.glass and lum(dark.base) < 90)
+        self.assertFalse(themes.wallpaper_theme("wall_solid", (250, 240, 200), "auto").dark)
+        themes.set_wallpaper_color((r, g, b))
+        self.assertEqual(themes.resolve("wall_solid", "auto").base, auto.base)
+        self.assertEqual(themes.resolve("nope").key, "dark_glass")
+        themes.set_wallpaper_color(None)
+        self.assertTrue(themes.resolve("wall_glass").dark)          # no wallpaper: a calm default
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
