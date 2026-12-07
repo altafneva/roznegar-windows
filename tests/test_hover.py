@@ -8,7 +8,8 @@ import time
 from datetime import date
 from pathlib import Path
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+if not (sys.platform == "win32" and os.environ.get("ROZNEGAR_REAL_MOUSE") == "1"):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["ROZNEGAR_DATA"] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -112,6 +113,8 @@ def main():
     for i in range(40):                                   # a realistic amount of notes
         ctrl.store.add(date.today().replace(day=1 + i % 28), f"note {i}")
 
+    if REAL:
+        s.always_on_bottom = False      # the runner's own terminal window would cover a widget kept behind windows
     s.position, s.pos_side = "top", "right"
     s.tile_mode, s.autohide, s.hide_delay = True, False, 1.0
     ctrl._settings_changed()
