@@ -65,6 +65,32 @@ def wait_until(cond, limit):
     return None
 
 
+def diag(w):
+    """What the hover check sees (printed when something fails on a real desktop)."""
+    from PySide6.QtGui import QCursor
+    from app import winapi
+    out = {"cursor_qt": QCursor.pos(), "geometry": w.geometry(), "visible_rect": w._tile_visible_rect(),
+           "isVisible": w.isVisible(), "user_hidden": w.user_hidden, "tk": w._tk, "tk_target": w._tk_target,
+           "t_hover": w._t_hover, "button_down": w._button_down(), "poll": w._tile_poll.isActive()}
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+        pt = wintypes.POINT()
+        ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
+        out["cursor_win"] = (pt.x, pt.y)
+        out["under_cursor"] = winapi.window_under_cursor(int(w.winId()))
+        u = winapi._user32()
+        h = u.WindowFromPoint(pt)
+        root = u.GetAncestor(h, 2) if h else None
+        buf = ctypes.create_unicode_buffer(64)
+        if root:
+            u.GetClassNameW(root, buf, 64)
+        out["window_at_point"] = (int(h or 0), int(root or 0), buf.value, "ours=", int(w.winId()))
+        out["covered"] = winapi.covered_by_other_program()
+    for k, v in out.items():
+        print(f"    {k}: {v}")
+
+
 def main():
     app = QApplication(sys.argv)
     for n in ("Regular", "Medium", "SemiBold", "Bold"):
@@ -109,6 +135,8 @@ def main():
         for _ in range(10):
             Cursor.p = on_tile
             t = wait_until(is_open, 2.0)
+            if t is None:
+                diag(w)
             assert t is not None, f"did not open (delay {delay})"
             opens.append(t)
             # move around inside the open calendar for a while: must stay open
@@ -119,6 +147,8 @@ def main():
             assert is_open(), "closed while the mouse was on it"
             Cursor.p = AWAY
             t = wait_until(is_closed, delay + 2.0)
+            if t is None:
+                diag(w)
             assert t is not None, f"did not close after the mouse left (delay {delay})"
             assert t >= delay - 0.05, f"closed too early: {t:.2f}s < {delay}s"
             closes.append(t - delay)

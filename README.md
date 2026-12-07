@@ -59,7 +59,7 @@ Your notes and settings from the older "IranCalendarWidget" version are copied a
 ## Notes
 - "Always on desktop" keeps the widget behind other windows, so Win+D may hide it; switch it off in Settings to keep it on top.
 - Font: Vazirmatn (SIL Open Font License, see `fonts\OFL.txt`).
-- Tests (optional): `python tests\test_core.py`, `python tests\test_ui_smoke.py` and `python tests\test_tile.py`, `python tests\test_speed.py`.
+- Tests (optional): `python tests\test_core.py`, `test_ui_smoke.py`, `test_tile.py`, `test_speed.py`, `test_accent.py`, `test_hover.py`, `test_wallpaper.py`, `test_phonesync.py`, `test_sync_ui.py` (all in `tests\`).
 
 ## Project layout
 `main.py` - `app\` (jalali, hijri, holidays, repeat, notes, calview, widget, dialogs, tools, reminder, hotkey, controller, i18n, sysevents)
@@ -136,3 +136,28 @@ Your notes and settings from the older "IranCalendarWidget" version are copied a
   window is resized once instead of on every frame; animation timers run at 16 ms; background checks are calmer
   (wallpaper fallback check every 30 s, auto-hide check only while auto-hide is on). Tests: `python tests\test_speed.py`.
 
+
+## Phone sync over Wi-Fi (new)
+- **Settings > Phone sync (Wi-Fi):** tick "Sync notes with the phone app over Wi-Fi". The PC then waits for the Roznegar phone
+  app on your home Wi-Fi (port 47331, and a small "I am here" signal every 2 seconds so the phone finds it). Nothing goes
+  to the internet and no account is needed; everything sent is encrypted with a key that only the paired phone has.
+- **Pair a phone…** shows a 4-digit code for 3 minutes. In the phone app tap "Pair with PC", choose this PC (or type the
+  address shown) and enter the code. Paired phones are listed with their last sync time; "Remove" stops a phone.
+- **Windows Firewall:** the first time, Windows asks whether Roznegar may use the network: tick both private and public
+  and click Allow. If you clicked Cancel, or the phone cannot connect, press **Allow through Windows Firewall** (Windows asks
+  for permission once). It only opens port 47331 to your own local network.
+- **What is synced:** all notes, checklists, done ticks, skipped days, snoozes and deletions, in both directions. A tick on
+  the phone and a text edit on the PC are both kept. If the same note's text was changed on both sides since the last sync,
+  both versions are kept and the extra one is marked as a conflict copy.
+- **Safety copies:** before a sync changes anything, a copy of notes.json goes to `sync-backups` beside it (last 20 kept).
+- notes.json is now version 3 (new: `day_updated`, stamps in UTC). Older versions of the app can still read it.
+- For testing without the widget: `python -m app.phonesync --data <folder> --code 1234`.
+
+## Fixes in this version
+- Tile mode: the calendar no longer stays open when a mouse press never got its release (for example a popup took the
+  mouse), or while the pointer sits over another program's window that covers the calendar's area.
+- Auto-hide: a waiting reminder pop-up no longer keeps the widget from sliding away (as in tile mode).
+- Wallpaper-colour theme: wallpaper apps that change the picture silently (e.g. Bing Wallpaper) are noticed within
+  3 seconds again (was 30); if the new picture is still being saved, it is read again a moment later instead of keeping
+  the old colours; a wallpaper file that cannot be read is no longer re-read on every repaint.
+- Includes the earlier "tile does not close after the mouse leaves" fix (stuck drag after a plain click, reminder pop-ups).
