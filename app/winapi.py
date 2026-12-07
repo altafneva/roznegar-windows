@@ -140,6 +140,35 @@ def window_under_cursor(hwnd: int) -> bool:
         return True
 
 
+def covered_by_other_program() -> bool:
+    """True if the window right under the mouse pointer is a normal window of ANOTHER program (so the pointer is not
+    really on our calendar even if it is inside its rectangle). The desktop, the taskbar and our own windows
+    (tooltips, menus, dialogs) do not count. False whenever unsure."""
+    if not IS_WIN:
+        return False
+    try:
+        import ctypes
+        import os
+        from ctypes import wintypes
+        u = _user32()
+        pt = wintypes.POINT()
+        if not u.GetCursorPos(ctypes.byref(pt)):
+            return False
+        h = u.WindowFromPoint(pt)
+        if not h:
+            return False
+        root = u.GetAncestor(h, 2) or h                # GA_ROOT
+        pid = wintypes.DWORD()
+        u.GetWindowThreadProcessId(wintypes.HWND(root), ctypes.byref(pid))
+        if pid.value == 0 or pid.value == os.getpid():
+            return False
+        buf = ctypes.create_unicode_buffer(64)
+        u.GetClassNameW(wintypes.HWND(root), buf, 64)
+        return buf.value not in ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd")
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def left_button_down():
     """Is the primary mouse button held down right now, asked from Windows itself (None on other systems).
     Qt can miss the button's release after a window drag started with startSystemMove, so it is not used here."""

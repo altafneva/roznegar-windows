@@ -218,7 +218,8 @@ class CalendarWidget(QWidget):
         self._tick.start(30_000)
         self._wall_poll = QTimer(self)               # safety net: notices a new wallpaper even if Windows sends no message
         self._wall_poll.timeout.connect(self._check_wallpaper)
-        self._wall_poll.start(30_000)              # Windows announces changes; this is only a fallback
+        self._wall_poll.start(3_000)               # some wallpaper apps (e.g. Bing Wallpaper) change it without telling
+                                                   # Windows' listeners; this check only compares a name and a date
         self._save_pos_timer = QTimer(self)
         self._save_pos_timer.setSingleShot(True)
         self._save_pos_timer.timeout.connect(self._save_position)
@@ -255,8 +256,21 @@ class CalendarWidget(QWidget):
                 img = QImage(path)
                 if not img.isNull():
                     rgb, acc = themes.palette(img)
+                    self._wall_retries = 0
+                elif getattr(self, "_wall_retries", 0) < 6:
+                    # the wallpaper app may still be writing the file: keep the old colours and try again shortly
+                    self._wall_retries = getattr(self, "_wall_retries", 0) + 1
+                    self._wallc_key = 0                # (_wall_dirty stays off: no re-reading on every repaint)
+                    QTimer.singleShot(1000, self._retry_wall_color)
+                    return
             themes.set_wallpaper_color(rgb, acc)
             QTimer.singleShot(0, self.wallpaperColorChanged.emit)   # dialogs, tray icon: take the new accent
+
+    def _retry_wall_color(self):
+        self._wall_dirty = True
+        self._cover_fail_key = None
+        self._invalidate_glass(full=True)          # the glass reads the file again too; the repaint asks for the colour
+        self.refresh()
 
     @property
     def cal(self) -> str:
@@ -396,7 +410,9 @@ class CalendarWidget(QWidget):
         on_edge = (a.top() <= cur.y() <= a.bottom() and g.top() <= cur.y() <= g.bottom() and
                    (cur.x() <= a.left() + 1 if left_side else cur.x() >= a.right() - 1))
         over = g.adjusted(-6, -6, 6, 6).contains(cur) and self._ah_shown > 0.6
-        dialog_open = any(w.isVisible() and isinstance(w, QDialog) for w in QApplication.topLevelWidgets())
+        dialog_open = any(w.isVisible() and isinstance(w, QDialog) and getattr(w, "keeps_calendar_open", True)
+                          for w in QApplication.topLevelWidgets())      # (reminder popups do not count)
+        self._clear_stale_press()
         if self._ah_shown < 0.6:
             if on_edge or g.contains(cur):
                 self._ah_away = None
@@ -557,8 +573,10 @@ class CalendarWidget(QWidget):
         self._sys_wall_stamp = stamp
         if changed:
             self._sys_wall = cur
+            self._cover_fail_key = None
             self._wallc_key = object()                # forget the colour worked out for the old wallpaper
             self._wall_dirty = True
+            self._wall_retries = 0
             self._invalidate_glass(full=True)
         return changed
 
@@ -673,8 +691,11 @@ class CalendarWidget(QWidget):
         if key == self._cover_key and self._cover is not None:
             self._cover_scr = (scr.width(), scr.height())
             return self._cover
+        if key == getattr(self, "_cover_fail_key", None):
+            return None                           # this file could not be read: do not try again on every repaint
         img = QImage(path)
         if img.isNull():
+            self._cover_fail_key = key            # (a new date or a wallpaper change tries again)
             return None
         w, h = scr.width(), scr.height()
         k = max(w / img.width(), h / img.height())
@@ -1297,6 +1318,7 @@ class CalendarWidget(QWidget):
                 self.windowHandle().startSystemMove()
             return
         self._press_pos = e.position()
+        self._press_t = time.monotonic()
         self._press_hit = h
 
     def mouseReleaseEvent(self, e):
@@ -1644,11 +1666,19 @@ class CalendarWidget(QWidget):
         if self._drag_started and not self._button_down():
             self._drag_started = False
 
+    def _clear_stale_press(self):
+        """A press whose release never reached us (a popup took the mouse) would keep the calendar open for good.
+        Forget it once the button has been up for a moment (not at once: the release event may still be queued)."""
+        if self._press_pos is not None and time.monotonic() - getattr(self, "_press_t", 0.0) > 0.6 \
+                and not self._button_down():
+            self._press_pos = None
+
     def _tile_check(self):
         """Every 30 ms: open after the mouse rested on the tile; close after it has been away for the hide-delay."""
         if not self._tile_on() or self.user_hidden or not self.isVisible():
             return
         self._clear_stale_drag()
+        self._clear_stale_press()
         cur, g = QCursor.pos(), self._tile_visible_rect()
         if self._tk_target <= 0.0:                                   # the tile (or closing)
             pressed = self._button_down()
@@ -1662,7 +1692,7 @@ class CalendarWidget(QWidget):
             else:
                 self._t_hover = None
         elif self._tk >= 1.0:                                        # the full calendar is open
-            over = g.adjusted(-6, -6, 6, 6).contains(cur)
+            over = g.adjusted(-6, -6, 6, 6).contains(cur) and not winapi.covered_by_other_program()
             dialog_open = any(w.isVisible() and isinstance(w, QDialog) and getattr(w, "keeps_calendar_open", True)
                               for w in QApplication.topLevelWidgets())      # (reminder popups do not count)
             busy = (over or dialog_open or QApplication.activePopupWidget() is not None

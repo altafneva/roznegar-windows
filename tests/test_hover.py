@@ -1,0 +1,246 @@
+"""Hover open / close with the app's REAL timers (nothing is called by hand): the mouse is moved like a person would
+and the test waits, as on the desktop. Tile mode and auto-hide, many cycles, edge cases.
+Usage: python tests/test_hover.py"""
+import os
+import sys
+import tempfile
+import time
+from datetime import date
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["ROZNEGAR_DATA"] = tempfile.mkdtemp()
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from PySide6.QtCore import QPoint, QRect, Qt  # noqa: E402
+from PySide6.QtGui import QFont, QFontDatabase  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QMenu  # noqa: E402
+
+from app import widget as widget_mod  # noqa: E402
+from app.controller import Controller  # noqa: E402
+from app.util import resource_path  # noqa: E402
+
+# On Windows with ROZNEGAR_REAL_MOUSE=1 the real mouse pointer is moved (SetCursorPos) and the app reads it as usual
+REAL = sys.platform == "win32" and os.environ.get("ROZNEGAR_REAL_MOUSE") == "1"
+SCREEN = QRect(0, 0, 1920, 1040)
+AWAY = QPoint(900, 900)
+
+
+class _CursorMeta(type):
+    @property
+    def p(cls):
+        return cls._p
+
+    @p.setter
+    def p(cls, value):
+        cls._p = QPoint(value)
+        if REAL:
+            import ctypes
+            ctypes.windll.user32.SetCursorPos(int(value.x()), int(value.y()))
+
+
+class Cursor(metaclass=_CursorMeta):
+    _p = QPoint(-5000, -5000)
+
+    @staticmethod
+    def pos():
+        return Cursor._p
+
+
+def wait(s):
+    end = time.monotonic() + s
+    while time.monotonic() < end:
+        QApplication.processEvents()
+        QTest.qWait(3)
+
+
+def wait_until(cond, limit):
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < limit:
+        if cond():
+            return time.monotonic() - t0
+        QApplication.processEvents()
+        QTest.qWait(3)
+    return None
+
+
+def main():
+    app = QApplication(sys.argv)
+    for n in ("Regular", "Medium", "SemiBold", "Bold"):
+        QFontDatabase.addApplicationFont(str(resource_path(f"fonts/Vazirmatn-{n}.ttf")))
+    app.setFont(QFont("Vazirmatn", 10))
+    global SCREEN, AWAY
+    if not REAL:
+        widget_mod.QCursor = Cursor
+    ctrl = Controller(app)
+    w = ctrl.widget
+    if REAL:
+        SCREEN = app.primaryScreen().availableGeometry()
+        AWAY = QPoint(SCREEN.left() + 40, SCREEN.bottom() - 40)
+        print(f"  real mouse on a {SCREEN.width()}x{SCREEN.height()} screen")
+    else:
+        w._avail = lambda: SCREEN
+        w._screen_rect = lambda: SCREEN
+    s = ctrl.ss.data
+    for i in range(40):                                   # a realistic amount of notes
+        ctrl.store.add(date.today().replace(day=1 + i % 28), f"note {i}")
+
+    s.position, s.pos_side = "top", "right"
+    s.tile_mode, s.autohide, s.hide_delay = True, False, 1.0
+    ctrl._settings_changed()
+    wait(0.1)
+    assert (w.width(), w.height()) == (96, 96)
+    tile = QRect(w.geometry())
+    on_tile = tile.center()
+    full = (w._full_w, w._full_h)
+    assert w._tile_poll.isActive(), "the tile's hover timer must run"
+
+    def is_open():
+        return w._tk == 1.0 and (w.width(), w.height()) == full
+
+    def is_closed():
+        return w._tk == 0.0 and (w.width(), w.height()) == (96, 96)
+
+    # --- many hover / leave cycles, two hide delays
+    opens, closes = [], []
+    for delay in (1.0, 0.0, 0.5):
+        s.hide_delay = delay
+        for _ in range(10):
+            Cursor.p = on_tile
+            t = wait_until(is_open, 2.0)
+            assert t is not None, f"did not open (delay {delay})"
+            opens.append(t)
+            # move around inside the open calendar for a while: must stay open
+            g = w.geometry()
+            for k in range(6):
+                Cursor.p = QPoint(g.left() + 20 + k * (g.width() - 40) // 5, g.top() + 20 + k * (g.height() - 40) // 5)
+                wait(0.05)
+            assert is_open(), "closed while the mouse was on it"
+            Cursor.p = AWAY
+            t = wait_until(is_closed, delay + 2.0)
+            assert t is not None, f"did not close after the mouse left (delay {delay})"
+            assert t >= delay - 0.05, f"closed too early: {t:.2f}s < {delay}s"
+            closes.append(t - delay)
+            assert w.geometry().topLeft() == tile.topLeft(), "the tile moved"
+    print(f"  opened {len(opens)}x: slowest {max(opens) * 1000:.0f} ms (0.15 s rest + 0.30 s animation)")
+    print(f"  closed {len(closes)}x: slowest {max(closes) * 1000:.0f} ms after the hide-delay")
+    assert max(opens) < 0.75 and max(closes) < 0.6
+
+    s.hide_delay = 0.4
+    # --- a quick pass over the tile does not open it
+    Cursor.p = on_tile
+    wait(0.07)
+    Cursor.p = AWAY
+    wait(0.5)
+    assert is_closed(), "a quick pass opened it"
+
+    # --- leaving while it is still growing: it finishes opening, then closes
+    Cursor.p = on_tile
+    assert wait_until(lambda: w._tk_target == 1.0, 1.0) is not None
+    wait(0.08)
+    Cursor.p = AWAY
+    assert wait_until(is_closed, 3.0) is not None, "stuck open after leaving during the opening animation"
+
+    # --- coming back while it shrinks opens it again
+    Cursor.p = on_tile
+    assert wait_until(is_open, 2.0) is not None
+    Cursor.p = AWAY
+    assert wait_until(lambda: w._tk_target == 0.0 and 0.0 < w._tk < 1.0, 2.0) is not None
+    Cursor.p = on_tile
+    assert wait_until(is_open, 2.0) is not None, "did not re-open when the mouse came back"
+    Cursor.p = AWAY
+    assert wait_until(is_closed, 3.0) is not None
+
+    # --- a press whose release never arrives (a popup took the mouse) does not keep it open
+    Cursor.p = on_tile
+    assert wait_until(is_open, 2.0) is not None
+    w._press_pos, w._press_t, w._press_hit = QPoint(50, 50).toPointF(), time.monotonic(), "prev"
+    real_down = w._button_down
+    w._button_down = lambda: False
+    Cursor.p = AWAY
+    assert wait_until(is_closed, 3.0) is not None, "a lost mouse release kept the calendar open"
+    w._button_down = real_down
+    assert w._press_pos is None
+
+    # --- a quick real click still works (the stale-press cleanup must not eat it)
+    Cursor.p = on_tile
+    assert wait_until(is_open, 2.0) is not None
+    rect = w._nav["next"]
+    pt = QPoint(int(rect.center().x() * w.sc), int(rect.center().y() * w.sc))
+    before = (w.vy, w.vm)
+    Cursor.p = w.mapToGlobal(pt)
+    QTest.mousePress(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, pt)
+    wait(0.1)                                          # the hover timer runs between press and release
+    QTest.mouseRelease(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, pt)
+    assert (w.vy, w.vm) != before, "click on the month arrow was lost"
+    w.go_today()
+
+    # --- a right-click menu keeps it open while shown, then it closes
+    menu = QMenu(w)
+    menu.addAction("x")
+    menu.popup(w.mapToGlobal(QPoint(30, 30)))
+    wait(0.05)
+    Cursor.p = AWAY
+    wait(0.8)
+    if QApplication.activePopupWidget() is not None:
+        assert is_open(), "closed while its menu was open"
+    menu.close()
+    assert wait_until(is_closed, 3.0) is not None, "stuck open after the menu closed"
+
+    # --- notes changing (a phone sync) while it is open keeps it open, and it still closes
+    Cursor.p = on_tile
+    assert wait_until(is_open, 2.0) is not None
+    ctrl.store.add(date.today(), "from phone")
+    ctrl._phone_changed_notes()
+    wait(0.1)
+    assert is_open()
+    Cursor.p = AWAY
+    assert wait_until(is_closed, 3.0) is not None
+
+    # --- a dialog opened from the calendar keeps it open; closing the dialog lets it close
+    Cursor.p = on_tile
+    assert wait_until(is_open, 2.0) is not None
+    ctrl.open_note(date.today())
+    Cursor.p = AWAY
+    wait(1.0)
+    assert is_open(), "closed while the note window was open"
+    ctrl._note_dlg.close()
+    assert wait_until(is_closed, 3.0) is not None, "stuck open after the note window closed"
+
+    # --- auto-hide mode: slides away after the delay, comes back at the screen edge
+    s.tile_mode, s.autohide, s.hide_delay = False, True, 0.3
+    ctrl._settings_changed()
+    wait(0.3)
+    g = w.geometry()
+    inside = g.center()
+    edge = QPoint(SCREEN.right(), g.center().y())
+    hides, shows = [], []
+    for _ in range(8):
+        Cursor.p = inside
+        wait(0.2)
+        Cursor.p = AWAY
+        t = wait_until(lambda: w._ah_shown == 0.0, 3.0)
+        assert t is not None, "auto-hide did not slide away"
+        hides.append(t)
+        Cursor.p = edge
+        t = wait_until(lambda: w._ah_shown == 1.0, 3.0)
+        assert t is not None, "auto-hide did not come back at the edge"
+        shows.append(t)
+    print(f"  auto-hide: hid 8x (slowest {max(hides) * 1000:.0f} ms), came back 8x (slowest {max(shows) * 1000:.0f} ms)")
+    # a waiting reminder popup does not keep the auto-hidden widget out
+    from datetime import datetime
+    from app.reminder import ReminderPopup
+    pop = ReminderPopup(ctrl.store.notes[0], date.today(), datetime.now())
+    pop.show()
+    Cursor.p = AWAY
+    assert wait_until(lambda: w._ah_shown == 0.0, 3.0) is not None, "a reminder popup kept the auto-hide widget out"
+    pop.close()
+    s.autohide = False
+    ctrl._settings_changed()
+    print("hover test OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
