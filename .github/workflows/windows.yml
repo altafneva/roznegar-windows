@@ -21,8 +21,8 @@ jobs:
         env:
           ROZNEGAR_PURE_GCM: "1"
         run: |
-          python tests/test_core.py
-          python tests/test_phonesync.py
+          python -X faulthandler tests/test_core.py
+          python -X faulthandler tests/test_phonesync.py
       - name: Hover open / close with the real mouse on a real Windows desktop
         env:
           ROZNEGAR_REAL_MOUSE: "1"
@@ -30,12 +30,12 @@ jobs:
       - name: UI tests on Windows
         shell: bash
         run: |
-          python tests/test_ui_smoke.py
-          python tests/test_tile.py
-          python tests/test_accent.py
-          python tests/test_speed.py
-          python tests/test_sync_ui.py
-          python tests/test_wallpaper.py
+          python -X faulthandler tests/test_ui_smoke.py
+          python -X faulthandler tests/test_tile.py
+          python -X faulthandler tests/test_accent.py
+          python -X faulthandler tests/test_speed.py
+          python -X faulthandler tests/test_sync_ui.py
+          python -X faulthandler tests/test_wallpaper.py
       - name: Build Roznegar.exe (same command as build.bat)
         run: >
           pyinstaller --noconfirm --clean --windowed --name Roznegar
