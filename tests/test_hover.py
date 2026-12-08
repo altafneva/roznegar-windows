@@ -92,6 +92,15 @@ def diag(w):
         print(f"    {k}: {v}")
 
 
+def must(cond, limit, msg, w):
+    t = wait_until(cond, limit)
+    if t is None:
+        print(f"  FAILED: {msg}")
+        diag(w)
+        raise AssertionError(msg)
+    return t
+
+
 def main():
     app = QApplication(sys.argv)
     for n in ("Regular", "Medium", "SemiBold", "Bold"):
@@ -170,35 +179,35 @@ def main():
 
     # --- leaving while it is still growing: it finishes opening, then closes
     Cursor.p = on_tile
-    assert wait_until(lambda: w._tk_target == 1.0, 1.0) is not None
+    must(lambda: w._tk_target == 1.0, 1.0, "no opening started", w)
     wait(0.08)
     Cursor.p = AWAY
-    assert wait_until(is_closed, 3.0) is not None, "stuck open after leaving during the opening animation"
+    must(is_closed, 3.0, "stuck open after leaving during the opening animation", w)
 
     # --- coming back while it shrinks opens it again
     Cursor.p = on_tile
-    assert wait_until(is_open, 2.0) is not None
+    must(is_open, 2.0, "did not open on hover", w)
     Cursor.p = AWAY
-    assert wait_until(lambda: w._tk_target == 0.0 and 0.0 < w._tk < 1.0, 2.0) is not None
+    must(lambda: w._tk_target == 0.0 and 0.0 < w._tk < 1.0, 2.0, "no closing started", w)
     Cursor.p = on_tile
-    assert wait_until(is_open, 2.0) is not None, "did not re-open when the mouse came back"
+    must(is_open, 2.0, "did not re-open when the mouse came back", w)
     Cursor.p = AWAY
-    assert wait_until(is_closed, 3.0) is not None
+    must(is_closed, 3.0, "did not close", w)
 
     # --- a press whose release never arrives (a popup took the mouse) does not keep it open
     Cursor.p = on_tile
-    assert wait_until(is_open, 2.0) is not None
+    must(is_open, 2.0, "did not open on hover", w)
     w._press_pos, w._press_t, w._press_hit = QPoint(50, 50).toPointF(), time.monotonic(), "prev"
     real_down = w._button_down
     w._button_down = lambda: False
     Cursor.p = AWAY
-    assert wait_until(is_closed, 3.0) is not None, "a lost mouse release kept the calendar open"
+    must(is_closed, 3.0, "a lost mouse release kept the calendar open", w)
     w._button_down = real_down
     assert w._press_pos is None
 
     # --- a quick real click still works (the stale-press cleanup must not eat it)
     Cursor.p = on_tile
-    assert wait_until(is_open, 2.0) is not None
+    must(is_open, 2.0, "did not open on hover", w)
     rect = w._nav["next"]
     pt = QPoint(int(rect.center().x() * w.sc), int(rect.center().y() * w.sc))
     before = (w.vy, w.vm)
@@ -219,27 +228,27 @@ def main():
     if QApplication.activePopupWidget() is not None:
         assert is_open(), "closed while its menu was open"
     menu.close()
-    assert wait_until(is_closed, 3.0) is not None, "stuck open after the menu closed"
+    must(is_closed, 3.0, "stuck open after the menu closed", w)
 
     # --- notes changing (a phone sync) while it is open keeps it open, and it still closes
     Cursor.p = on_tile
-    assert wait_until(is_open, 2.0) is not None
+    must(is_open, 2.0, "did not open on hover", w)
     ctrl.store.add(date.today(), "from phone")
     ctrl._phone_changed_notes()
     wait(0.1)
     assert is_open()
     Cursor.p = AWAY
-    assert wait_until(is_closed, 3.0) is not None
+    must(is_closed, 3.0, "did not close", w)
 
     # --- a dialog opened from the calendar keeps it open; closing the dialog lets it close
     Cursor.p = on_tile
-    assert wait_until(is_open, 2.0) is not None
+    must(is_open, 2.0, "did not open on hover", w)
     ctrl.open_note(date.today())
     Cursor.p = AWAY
     wait(1.0)
     assert is_open(), "closed while the note window was open"
     ctrl._note_dlg.close()
-    assert wait_until(is_closed, 3.0) is not None, "stuck open after the note window closed"
+    must(is_closed, 3.0, "stuck open after the note window closed", w)
 
     # --- auto-hide mode: slides away after the delay, comes back at the screen edge
     s.tile_mode, s.autohide, s.hide_delay = False, True, 0.3
@@ -267,7 +276,7 @@ def main():
     pop = ReminderPopup(ctrl.store.notes[0], date.today(), datetime.now())
     pop.show()
     Cursor.p = AWAY
-    assert wait_until(lambda: w._ah_shown == 0.0, 3.0) is not None, "a reminder popup kept the auto-hide widget out"
+    must(lambda: w._ah_shown == 0.0, 3.0, "a reminder popup kept the auto-hide widget out", w)
     pop.close()
     s.autohide = False
     ctrl._settings_changed()
