@@ -115,6 +115,10 @@ def main():
     global SCREEN, AWAY
     if not REAL:
         widget_mod.QCursor = Cursor
+        from app import winapi
+        winapi.window_under_cursor = lambda hwnd: True
+        winapi.covered_by_other_program = lambda: False
+        winapi.left_button_down = lambda: None
     ctrl = Controller(app)
     w = ctrl.widget
     if REAL:
