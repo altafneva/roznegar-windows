@@ -61,6 +61,15 @@ def keep_visible(hwnd: int, bottom: bool) -> None:
         u.ShowWindow(h, 4)                                   # SW_SHOWNOACTIVATE
         # HWND_BOTTOM = 1, HWND_TOPMOST = -1; NOSIZE|NOMOVE|NOACTIVATE|SHOWWINDOW
         u.SetWindowPos(h, wintypes.HWND(1 if bottom else -1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040)
+    elif not bottom:
+        # "Keep on top": Windows can drop the topmost flag (seen after the widget's own right-click menu closed,
+        # since the desktop owns the widget). Put it back without activating the widget.
+        try:
+            ex = int(_user32().GetWindowLongPtrW(h, -20) or 0)  # GWL_EXSTYLE
+            if not ex & 0x8:                                    # WS_EX_TOPMOST
+                u.SetWindowPos(h, wintypes.HWND(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def attach_to_desktop(hwnd: int) -> bool:
