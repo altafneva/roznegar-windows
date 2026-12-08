@@ -88,6 +88,12 @@ def diag(w):
             u.GetClassNameW(root, buf, 64)
         out["window_at_point"] = (int(h or 0), int(root or 0), buf.value, "ours=", int(w.winId()))
         out["covered"] = winapi.covered_by_other_program()
+        GWL_EXSTYLE = -20
+        ex_ours = u.GetWindowLongPtrW(wintypes.HWND(int(w.winId())), GWL_EXSTYLE) or 0
+        ex_root = u.GetWindowLongPtrW(wintypes.HWND(root), GWL_EXSTYLE) or 0 if root else 0
+        out["topmost_ours"] = bool(int(ex_ours) & 0x8)
+        out["topmost_window_at_point"] = bool(int(ex_root) & 0x8)
+        out["flags_qt_on_top"] = bool(w.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)
     for k, v in out.items():
         print(f"    {k}: {v}")
 
