@@ -27,9 +27,11 @@ jobs:
         env:
           ROZNEGAR_REAL_MOUSE: "1"
         run: python tests/test_hover.py
-      - name: UI tests on Windows
+      - name: UI tests on Windows (the smoke test 3 times, to catch a rare crash when quitting)
         shell: bash
         run: |
+          python -X faulthandler tests/test_ui_smoke.py
+          python -X faulthandler tests/test_ui_smoke.py
           python -X faulthandler tests/test_ui_smoke.py
           python -X faulthandler tests/test_tile.py
           python -X faulthandler tests/test_accent.py
@@ -44,10 +46,14 @@ jobs:
         shell: pwsh
         run: |
           $env:ROZNEGAR_DATA = "$env:RUNNER_TEMP\rozdata"
+          python tests/exe_sync_check.py prepare $env:ROZNEGAR_DATA
           $p = Start-Process -FilePath "dist\Roznegar\Roznegar.exe" -PassThru
           Start-Sleep -Seconds 12
           if ($p.HasExited) { Write-Error "Roznegar.exe exited with code $($p.ExitCode)"; exit 1 }
           Write-Host "Roznegar.exe is running (pid $($p.Id))"
+          python tests/exe_sync_check.py check $env:ROZNEGAR_DATA
+          if ($LASTEXITCODE -ne 0) { Write-Error "phone sync with the exe failed"; exit 1 }
+          if ($p.HasExited) { Write-Error "Roznegar.exe stopped during the sync"; exit 1 }
           Stop-Process -Id $p.Id -Force
       - uses: actions/upload-artifact@v4
         with:
