@@ -298,7 +298,12 @@ def main(outdir):
     print("UI smoke test OK")
     ctrl.quit()
     sys.stdout.flush()
-    os._exit(0)      # skip interpreter teardown of ~20 headless windows (it can crash harmlessly)
+    # skip interpreter teardown of ~20 test windows (it can crash harmlessly); on Windows even os._exit still runs
+    # the DLL clean-up, which crashed now and then on the test machine, so end the process outright
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.kernel32.TerminateProcess(ctypes.windll.kernel32.GetCurrentProcess(), 0)
+    os._exit(0)
 
 
 if __name__ == "__main__":
