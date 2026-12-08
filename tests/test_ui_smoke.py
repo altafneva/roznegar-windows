@@ -302,7 +302,10 @@ def main(outdir):
     # the DLL clean-up, which crashed now and then on the test machine, so end the process outright
     if sys.platform == "win32":
         import ctypes
-        ctypes.windll.kernel32.TerminateProcess(ctypes.windll.kernel32.GetCurrentProcess(), 0)
+        k = ctypes.windll.kernel32
+        k.GetCurrentProcess.restype = ctypes.c_void_p
+        k.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        k.TerminateProcess(k.GetCurrentProcess(), 0)
     os._exit(0)
 
 

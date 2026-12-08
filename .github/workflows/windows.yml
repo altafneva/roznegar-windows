@@ -27,11 +27,13 @@ jobs:
         env:
           ROZNEGAR_REAL_MOUSE: "1"
         run: python tests/test_hover.py
-      - name: UI tests on Windows (the smoke test 3 times, to catch a rare crash when quitting)
+      - name: Quitting like the real app does, 6 times (must never crash)
         shell: bash
         run: |
-          python -X faulthandler tests/test_ui_smoke.py
-          python -X faulthandler tests/test_ui_smoke.py
+          for i in 1 2 3; do python -X faulthandler tests/test_quit.py; python -X faulthandler tests/test_quit.py sync; done
+      - name: UI tests on Windows
+        shell: bash
+        run: |
           python -X faulthandler tests/test_ui_smoke.py
           python -X faulthandler tests/test_tile.py
           python -X faulthandler tests/test_accent.py
