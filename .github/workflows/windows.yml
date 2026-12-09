@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -61,3 +64,20 @@ jobs:
         with:
           name: Roznegar-windows
           path: dist/Roznegar
+      - name: Zip dist\Roznegar and publish it to the ci-output branch (so it can be shared as a file)
+        if: github.event_name == 'workflow_dispatch' || github.ref_name == 'wifi-sync' || github.ref_name == 'main'
+        shell: bash
+        run: |
+          set -e
+          SRC_BRANCH="${GITHUB_REF_NAME}"
+          SHA="${GITHUB_SHA}"
+          mkdir -p "$RUNNER_TEMP/out"
+          (cd dist && 7z a -tzip "$RUNNER_TEMP/out/Roznegar-windows.zip" Roznegar > /dev/null)
+          cd "$RUNNER_TEMP/out"
+          printf 'Built from %s at %s\nRun: %s/%s/actions/runs/%s\n' "$SRC_BRANCH" "$SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > BUILD-INFO.txt
+          git init -q -b ci-output
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add Roznegar-windows.zip BUILD-INFO.txt
+          git commit -q -m "Windows build of $SRC_BRANCH $SHA (all tests passed)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" ci-output:ci-output
