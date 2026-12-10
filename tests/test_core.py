@@ -62,9 +62,10 @@ class HijriTests(unittest.TestCase):
         self.assertEqual(hijri.hijri_for(date(2027, 3, 20)), (1448, 10, 11))
 
     def test_continuous_and_valid(self):
-        d = date(2026, 3, 21)
+        # from 400 AH to far ahead, across both ends of the official table: no day repeated or skipped
+        d = date(1009, 8, 1)
         prev = hijri.hijri_for(d)
-        for _ in range(0, 700):
+        while d < date(2300, 1, 1):
             d += timedelta(days=1)
             cur = hijri.hijri_for(d)
             self.assertTrue(1 <= cur[2] <= 30, (d, cur))
@@ -73,6 +74,22 @@ class HijriTests(unittest.TestCase):
             else:
                 self.assertEqual((cur[0], cur[1], cur[2]), (prev[0], prev[1], prev[2] + 1), (d, prev, cur))
             prev = cur
+
+    def test_end_of_1404(self):
+        # 1 Shawwal 1447 used to appear on both 20 and 21 March 2026
+        self.assertEqual(hijri.hijri_for(date(2026, 1, 20)), (1447, 8, 1))
+        self.assertEqual(hijri.hijri_for(date(2026, 2, 19)), (1447, 9, 1))
+        self.assertEqual(hijri.hijri_for(date(2026, 3, 20)), (1447, 9, 30))
+        self.assertEqual(hijri.hijri_for(date(2026, 3, 21)), (1447, 10, 1))
+
+    def test_old_years(self):
+        self.assertEqual(hijri.hijri_for(date(1009, 8, 31)), (400, 1, 1))
+        self.assertEqual(hijri.hijri_to_date(400, 1, 1), date(1009, 8, 31))
+        for y in (1, 400, 1000, 1400, 2000, 3000):
+            for m in range(1, 13):
+                g = hijri.hijri_to_date(y, m, 1)
+                self.assertIsNotNone(g, (y, m))
+                self.assertEqual(hijri.hijri_for(g), (y, m, 1))
 
     def test_adjust(self):
         self.assertEqual(hijri.hijri_for(date(2026, 11, 7), 1)[2], 28)

@@ -1,6 +1,6 @@
 """Islamic (Hijri lunar) dates.
 
-Iran's official lunar dates depend on moon sighting.  For the Iranian year 1405
+Iran's official lunar dates depend on moon sighting.  From Shaban 1447 through the Iranian year 1405
 (2026-03-21 .. 2027-03-20) the month starts below were cross-checked against the
 published official calendar.  Outside that range an arithmetic calendar is used,
 shifted so that it agrees with the table where the table ends.  Use the
@@ -11,6 +11,10 @@ from datetime import date, timedelta
 
 # (Gregorian date of the 1st of the lunar month, hijri year, hijri month)
 TABLE = [
+    # Shaban and Ramadan 1447 (end of Iranian year 1404): without them the arithmetic calendar,
+    # which runs a day early here, showed 1 Shawwal twice (20 and 21 March 2026).
+    (date(2026, 1, 20), 1447, 8),    # Shaban
+    (date(2026, 2, 19), 1447, 9),    # Ramadan
     (date(2026, 3, 21), 1447, 10),   # Shawwal
     (date(2026, 4, 19), 1447, 11),   # Dhu al-Qa'dah
     (date(2026, 5, 18), 1447, 12),   # Dhu al-Hijjah

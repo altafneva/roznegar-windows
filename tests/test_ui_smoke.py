@@ -277,6 +277,17 @@ def main(outdir):
     app.processEvents()
     dt.grab().save(str(out / "dialog_tools_en.png"))
     assert "days" in dt.out2.text()
+    # the converter takes old Islamic years such as 400 AH (it used to stop at 1200)
+    src = dt.src
+    src.cal.setCurrentIndex(2)                      # hijri
+    src.year.setValue(400)
+    src.month.setCurrentIndex(0)
+    src.day.setValue(1)
+    assert src.year.value() == 400 and src.value() == date(1009, 8, 31), (src.year.value(), src.value())
+    src.cal.setCurrentIndex(1)                      # gregorian keeps the same day
+    assert (src.year.value(), src.value()) == (1009, date(1009, 8, 31)), src.value()
+    src.cal.setCurrentIndex(0)                      # solar too
+    assert src.value() == date(1009, 8, 31), src.value()
 
     # 6) reminder pop-up actions + store state
     rm = ctrl.store.add(TODAY, "call", rtime="09:00")

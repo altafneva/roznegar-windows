@@ -14,7 +14,10 @@ from .themes import THEMES
 from .i18n import is_fa, layout_dir, tr
 from .util import fa, sat_index, week_col, week_head, weekday_full, weekday_short
 
-RANGES = {"solar": (1200, 1700), "gregorian": (1800, 2300), "hijri": (1200, 1700)}
+# Year limits of the date boxes.  They cover the same span of time in all three calendars
+# (roughly 623 .. 3600 AD), so switching the calendar never clamps a date, and reach back to
+# the early Islamic centuries (e.g. 400 AH).
+RANGES = {"solar": (2, 2978), "gregorian": (623, 3600), "hijri": (1, 3069)}
 
 
 def _base(dlg: QDialog, title: str, w: int, h: int):
