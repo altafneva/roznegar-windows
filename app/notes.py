@@ -204,9 +204,12 @@ class NoteStore:
         tmp._set_doc(self._read_doc(path))
         return {n.id: n for n in tmp.notes}, tmp.deleted
 
-    def _stat(self) -> float:
+    def _stat(self):
+        """The file's exact change time and size: a change by a sync service inside the same clock tick (the
+        size differs) is not missed."""
         try:
-            return self.path.stat().st_mtime
+            st = self.path.stat()
+            return (st.st_mtime_ns, st.st_size)
         except OSError:
             return 0.0
 
