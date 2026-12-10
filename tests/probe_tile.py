@@ -142,6 +142,7 @@ def main():
     global _MAIN
     faulthandler.dump_traceback_later(900, exit=True)
     app = QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
     _MAIN = _Main()
     ctrl = Controller(app)
     w = ctrl.widget
@@ -381,7 +382,7 @@ def main():
 
     def leave_taskbar():
         full = M(lambda: QRect(app.primaryScreen().geometry()))
-        move(QPoint(full.center().x(), full.bottom() - 5))
+        move(QPoint(full.left() + 60, full.bottom() - 5))
 
     scen = [
         ("hover", a_hover, None),
@@ -406,6 +407,7 @@ def main():
 
     def worker():
         try:
+            results.append({"screen": str(M(lambda: QRect(app.primaryScreen().geometry()))), "avail": str(scr)})
             for on_bottom in (False, True):
                 for name, act, lv in scen:
                     run(name, on_bottom, act, **({"leave": lv} if lv else {}))
