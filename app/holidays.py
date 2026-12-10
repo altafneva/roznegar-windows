@@ -75,7 +75,7 @@ def holidays_for(d: date, adjust: int = 0):
     if (jm, jd) in SOLAR:
         names.append(SOLAR[(jm, jd)])
     _hy, hm, hd = hijri_for(d, adjust)
-    name = LUNAR.get((hm, hd))
+    name = LUNAR.get((hm, hd)) if _hy >= 1 else None
     if name:
         names.append(name)
     elif hd == 29:

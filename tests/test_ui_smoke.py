@@ -72,6 +72,31 @@ def main(outdir):
             assert (w.vy, w.vm) != before
             click(w, w._nav["prev"])
             assert (w.vy, w.vm) == before, (lang, cal)
+    # 1b) every calendar runs from 1 AH (July 622) to 3600 AD: the arrows stop at both ends, every day of the
+    #     first and last month can be clicked, and the Islamic digits are drawn from 1 Muharram 1 AH on
+    from app import calview, hijri
+    for lang in ("fa", "en"):
+        for cal in ("solar", "gregorian", "hijri"):
+            ctrl.ss.data.language, ctrl.ss.data.primary_cal = lang, cal
+            ctrl._settings_changed()
+            for end, d0, step in (("first", calview.MIN_DATE, "prev"), ("last", calview.MAX_DATE, "next")):
+                w.jump_to(d0)
+                app.processEvents()
+                before = (w.vy, w.vm)
+                for _ in range(3):
+                    click(w, w._nav[step])                  # real mouse clicks on the arrow
+                    app.processEvents()
+                assert (w.vy, w.vm) == before, (lang, cal, end, before, (w.vy, w.vm))
+                days = [dd for _r, dd in w._cells]
+                assert d0 in days, (lang, cal, end, days[:3], days[-3:])
+                for rect, dd in list(w._cells):
+                    click(w, rect)
+                    assert w.sel == dd, (lang, cal, dd, w.sel)
+                w.grab().save(str(out / f"widget_{cal}_{end}_{lang}.png"))
+            w.jump_to(calview.MIN_DATE)
+            app.processEvents()
+            assert calview.MIN_DATE in [dd for _r, dd in w._cells], (lang, cal)
+    assert hijri.hijri_for(calview.MIN_DATE) == (1, 1, 1)
     ctrl.ss.data.language, ctrl.ss.data.primary_cal = "fa", "solar"
     ctrl._settings_changed()
     w.go_today()
@@ -288,6 +313,48 @@ def main(outdir):
     assert (src.year.value(), src.value()) == (1009, date(1009, 8, 31)), src.value()
     src.cal.setCurrentIndex(0)                      # solar too
     assert src.value() == date(1009, 8, 31), src.value()
+    # the very first Islamic day, and the year view stopping at 1 AH / 3600 AD
+    src.cal.setCurrentIndex(2)
+    src.year.setValue(1)
+    src.month.setCurrentIndex(0)
+    src.day.setValue(1)
+    assert src.year.minimum() == 1 and src.value() == date(622, 7, 19), src.value()
+    src.cal.setCurrentIndex(1)
+    assert src.value() == date(622, 7, 19) and src.year.minimum() == 622
+    src.year.setValue(3600)
+    assert src.year.maximum() == 3600
+    # "Show on calendar" (a real mouse click) opens 1 Muharram 1 AH on the calendar and selects it
+    for cal in ("solar", "gregorian", "hijri"):
+        ctrl.ss.data.primary_cal = cal
+        ctrl._settings_changed()
+        ctrl.open_date_tools(0)
+        dlg = ctrl._tools_dlg
+        dlg.src.cal.setCurrentIndex(2)
+        dlg.src.year.setValue(1)
+        dlg.src.month.setCurrentIndex(0)
+        dlg.src.day.setValue(1)
+        app.processEvents()
+        assert "—" not in dlg.out1.text() and "1" in dlg.out1.text(), dlg.out1.text()
+        QTest.mouseClick(dlg.show_btn, Qt.MouseButton.LeftButton)
+        app.processEvents()
+        assert w.sel == date(622, 7, 19) and calview.MIN_DATE in [dd for _r, dd in w._cells], (cal, w.sel, w.vy, w.vm)
+        dlg.close()
+    ctrl.ss.data.primary_cal = "solar"
+    ctrl._settings_changed()
+    w.go_today()
+    for cal in ("solar", "gregorian", "hijri"):
+        ctrl.ss.data.primary_cal = cal
+        yv2 = YearViewDialog(ctrl.ss, ctrl.store)
+        lo, hi = calview.month_limits(cal)
+        for k, lim in ((-1, lo[0]), (1, hi[0])):
+            yv2.canvas.year = lim
+            yv2._shift(k)
+            assert yv2.canvas.year == lim, (cal, yv2.canvas.year)
+            yv2.show()
+            app.processEvents()
+            yv2.canvas.grab()
+        yv2.close()
+    ctrl.ss.data.primary_cal = "solar"
 
     # 6) reminder pop-up actions + store state
     rm = ctrl.store.add(TODAY, "call", rtime="09:00")

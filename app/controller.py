@@ -247,8 +247,14 @@ class Controller(QObject):
         self._show(dlg)
 
     def _jump_month(self, y, m):
-        self.widget.vy, self.widget.vm = y, m
+        self.widget.vy, self.widget.vm = calview.clamp_month(self.widget.cal, y, m)
         self.widget.refresh()
+        self.show_widget()
+
+    def _jump_date(self, d):
+        """'Show on calendar' in the date converter: open that day's month and select the day."""
+        self.widget.sel = d
+        self.widget.jump_to(d)
         self.show_widget()
 
     def open_weekly_review(self):
@@ -273,6 +279,7 @@ class Controller(QObject):
         if self._tools_dlg is not None:
             self._tools_dlg.close()
         dlg = DateToolsDialog(self.ss, tab)
+        dlg.dateChosen.connect(self._jump_date)
         dlg.finished.connect(lambda *_: setattr(self, "_tools_dlg", None))
         self._tools_dlg = dlg
         self._show(dlg)

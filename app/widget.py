@@ -513,6 +513,7 @@ class CalendarWidget(QWidget):
 
     def jump_to(self, d: date):
         self.vy, self.vm, _ = calview.ymd(self.cal, d, self.s.hijri_adjust)
+        self.vy, self.vm = calview.clamp_month(self.cal, self.vy, self.vm)
         self.refresh()
 
     def refresh(self):
@@ -530,7 +531,7 @@ class CalendarWidget(QWidget):
         self.refresh()
 
     def shift_month(self, delta):
-        self.vy, self.vm = calview.add_months(self.cal, self.vy, self.vm, delta)
+        self.vy, self.vm = calview.clamp_month(self.cal, *calview.add_months(self.cal, self.vy, self.vm, delta))
         self.refresh()
 
     def _keep_alive(self):
@@ -932,6 +933,8 @@ class CalendarWidget(QWidget):
     # sections ------------------------------------------------------------------
     def _fmt_date(self, cal, d):
         """(text, is_rtl) of date d written in calendar cal."""
+        if not calview.has_date(cal, d):
+            return tr("— (پیش از هجرت)", "— (before 1 AH)"), is_fa()
         y, m, dd = calview.ymd(cal, d, self.s.hijri_adjust)
         return f"{calview.num(cal, dd)} {calview.month_name(cal, m)} {calview.num(cal, y)}", cal != "gregorian" and is_fa()
 
@@ -1192,6 +1195,8 @@ class CalendarWidget(QWidget):
             self._text(p, calview.num(cal, main_d), f_big, col_main, main_rect,
                        Qt.AlignmentFlag.AlignCenter, rtl=cal != "gregorian")
             acc = self._on_theme(accent)
+            sh1 = sh1 and calview.has_date(c1, d)          # no Islamic digit before 1 AH
+            sh2 = sh2 and calview.has_date(c2, d)
             if sh1:
                 self._text(p, calview.num(c1, d1), f_small, acc if d1 == 1 else col_sub,
                            QRectF(cx - (17 if sh2 else 0) - 15, top + 40, 30, 18), Qt.AlignmentFlag.AlignCenter,

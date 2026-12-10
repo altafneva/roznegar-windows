@@ -91,6 +91,22 @@ class HijriTests(unittest.TestCase):
                 self.assertIsNotNone(g, (y, m))
                 self.assertEqual(hijri.hijri_for(g), (y, m, 1))
 
+    def test_app_span_from_1ah(self):
+        self.assertEqual(hijri.hijri_for(calview.MIN_DATE), (1, 1, 1))
+        self.assertEqual(calview.month_limits("hijri"), ((1, 1), (3070, 11)))
+        self.assertEqual(calview.month_limits("gregorian"), ((622, 7), (3600, 12)))
+        self.assertEqual(calview.month_limits("solar"), ((1, 4), (2979, 10)))
+        for cal in calview.CALS:
+            lo, hi = calview.month_limits(cal)
+            self.assertEqual(calview.clamp_month(cal, lo[0] - 5, 1), lo)
+            self.assertEqual(calview.clamp_month(cal, hi[0] + 5, 1), hi)
+            for adj in range(-2, 3):
+                self.assertTrue(calview.month_days(cal, *lo, adj))
+                self.assertTrue(calview.month_days(cal, *hi, adj))
+        self.assertEqual(calview.month_days("hijri", 1, 1)[0], date(622, 7, 19))
+        self.assertFalse(calview.has_date("hijri", date(622, 7, 18)))
+        self.assertEqual(holidays.holidays_for(date(622, 7, 7)), [])   # would be 18 Dhu al-Hijja 0 (Ghadir)
+
     def test_adjust(self):
         self.assertEqual(hijri.hijri_for(date(2026, 11, 7), 1)[2], 28)
         self.assertEqual(hijri.hijri_for(date(2026, 11, 7), -1)[2], 26)

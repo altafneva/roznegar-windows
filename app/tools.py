@@ -14,10 +14,8 @@ from .themes import THEMES
 from .i18n import is_fa, layout_dir, tr
 from .util import fa, sat_index, week_col, week_head, weekday_full, weekday_short
 
-# Year limits of the date boxes.  They cover the same span of time in all three calendars
-# (roughly 623 .. 3600 AD), so switching the calendar never clamps a date, and reach back to
-# the early Islamic centuries (e.g. 400 AH).
-RANGES = {"solar": (2, 2978), "gregorian": (623, 3600), "hijri": (1, 3069)}
+# Year limits of the date boxes: the app's whole span, 1 AH (622 AD) .. 3600 AD, in each calendar.
+RANGES = {c: (calview.month_limits(c)[0][0], calview.month_limits(c)[1][0]) for c in calview.CALS}
 
 
 def _base(dlg: QDialog, title: str, w: int, h: int):
@@ -66,6 +64,7 @@ class DateInput(QWidget):
         self.year.setRange(lo, hi)
 
     def set_date(self, d: date):
+        d = min(max(d, calview.MIN_DATE), calview.MAX_DATE)
         self._loading = True
         c = self.cal.currentData()
         y, m, dd = calview.ymd(c, d, self.adj)
@@ -82,10 +81,15 @@ class DateInput(QWidget):
             if c == "solar":
                 if dd > jalali.month_length(y, m):
                     return None
-                return jalali.from_jalali(y, m, dd)
+                g = jalali.from_jalali(y, m, dd)
+                return g if calview.MIN_DATE <= g <= calview.MAX_DATE else None
             if c == "gregorian":
-                return date(y, m, dd)
-            return hijri_to_date(y, m, dd, self.adj)
+                g = date(y, m, dd)
+            else:
+                g = hijri_to_date(y, m, dd, self.adj)
+            if g is not None and not calview.MIN_DATE <= g <= calview.MAX_DATE:
+                return None
+            return g
         except (ValueError, OverflowError):
             return None
 
@@ -107,6 +111,9 @@ class DateInput(QWidget):
 def describe_all(d: date, adj: int = 0) -> str:
     lines = []
     for c in calview.CALS:
+        if not calview.has_date(c, d):
+            lines.append(f"{calview.cal_name(c)}: —")
+            continue
         y, m, dd = calview.ymd(c, d, adj)
         lines.append(f"{calview.cal_name(c)}: {calview.num(c, dd)} {calview.month_name(c, m)} {calview.num(c, y)}")
     return "\n".join(lines)
@@ -130,6 +137,8 @@ def solar_difference(a: date, b: date):
 
 
 class DateToolsDialog(QDialog):
+    dateChosen = Signal(object)              # "Show on calendar": a Gregorian date
+
     def __init__(self, ss, tab: int = 0, parent=None):
         super().__init__(parent)
         _base(self, tr("ابزار تاریخ", "Date tools"), 600, 380)
@@ -149,6 +158,9 @@ class DateToolsDialog(QDialog):
         self.out1.setStyleSheet("font-size: 16px;")
         self.out1.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         v1.addWidget(self.out1)
+        self.show_btn = QPushButton(tr("نمایش در تقویم", "Show on calendar"))
+        self.show_btn.clicked.connect(self._show_on_calendar)
+        v1.addWidget(self.show_btn, 0, Qt.AlignmentFlag.AlignLeft if not is_fa() else Qt.AlignmentFlag.AlignRight)
         v1.addStretch(1)
         self.src.changed.connect(self._convert)
         self.tabs.addTab(w1, tr("مبدل تاریخ", "Date converter"))
@@ -179,8 +191,14 @@ class DateToolsDialog(QDialog):
         self.tabs.setCurrentIndex(tab)
         self.adj = adj
 
+    def _show_on_calendar(self):
+        d = self.src.value()
+        if d is not None:
+            self.dateChosen.emit(d)
+
     def _convert(self):
         d = self.src.value()
+        self.show_btn.setEnabled(d is not None)
         if d is None:
             self.out1.setText(tr("این تاریخ وجود ندارد.", "This date does not exist."))
             return
@@ -255,7 +273,8 @@ class YearCanvas(QWidget):
             p.setPen(text)
             p.drawText(QRectF(box.left(), box.top() + 4, box.width(), 26), Qt.AlignmentFlag.AlignCenter,
                        calview.month_name(self.cal, m))
-            days = calview.month_days(self.cal, self.year, m, adj)
+            lo, hi = calview.month_limits(self.cal)
+            days = calview.month_days(self.cal, self.year, m, adj) if lo <= (self.year, m) <= hi else []
             cw, rh = (box.width() - 16) / 7, (box.height() - 64) / 6
             f2 = QFont("Vazirmatn")
             f2.setPixelSize(12)
@@ -329,7 +348,8 @@ class YearViewDialog(QDialog):
         self.canvas.update()
 
     def _shift(self, k):
-        self.canvas.year += k
+        (lo, _m1), (hi, _m2) = calview.month_limits(self.canvas.cal)
+        self.canvas.year = min(max(self.canvas.year + k, lo), hi)
         self._retitle()
 
     def _chosen(self, y, m):
