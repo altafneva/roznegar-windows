@@ -194,6 +194,18 @@ def left_button_down():
 
 
 
+def left_pressed_since() -> bool:
+    """Was the primary button pressed since the last call (catches a click shorter than the hover check's 30 ms)?
+    Windows keeps this per thread and calls it unreliable, so it is only a hint. False on other systems."""
+    if not IS_WIN:
+        return False
+    try:
+        u = _user32()
+        vk = 0x02 if u.GetSystemMetrics(23) else 0x01
+        return bool(u.GetAsyncKeyState(vk) & 0x0001)
+    except Exception:  # noqa: BLE001
+        return False
+
 FIREWALL_RULE = "Roznegar phone sync"
 
 

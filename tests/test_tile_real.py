@@ -131,6 +131,19 @@ def _touch(p, flags):
     return bool(u.InjectTouchInput(1, ctypes.byref(ti)))
 
 
+def touch_hold(p, secs, to=None):
+    """Finger down at p, held (and moved to `to` if given) for secs, then lifted."""
+    _touch(p, 0x2 | 0x4 | 0x10000)
+    steps = max(1, int(secs / 0.03))
+    for k in range(steps):
+        q = p if to is None else QPoint(p.x() + (to.x() - p.x()) * (k + 1) // steps,
+                                        p.y() + (to.y() - p.y()) * (k + 1) // steps)
+        _touch(q, 0x2 | 0x4 | 0x20000)
+        time.sleep(0.03)
+    _touch(p if to is None else to, 0x40000)
+    time.sleep(0.1)
+
+
 def tap(p):
     a = _touch(p, 0x2 | 0x4 | 0x10000)
     wait(0.06)
@@ -223,7 +236,7 @@ def main():
                                         int(r.center().y() * w.sc + w._coff.y())))
         return M(f)
 
-    def run(name, on_bottom, action, leave=lambda: move(away), close_limit=4.0, must_close=True):
+    def run(name, on_bottom, action, leave=lambda: move(away), close_limit=4.0, must_close=True, min_open=0.0):
         rec = {"name": name, "on_bottom": on_bottom, "must_close": must_close}
         try:
             setup(on_bottom)
@@ -235,6 +248,12 @@ def main():
             t = wait_until(is_closed, close_limit)
             rec["closed"] = t is not None
             rec["close_s"] = t
+            if t is not None and t < min_open:
+                rec["error"] = f"closed too soon ({t:.1f} s < {min_open} s)"
+            if t is not None:
+                wait(1.5)
+                if not M(is_closed):
+                    rec["error"] = "opened again by itself after closing"
             if t is None:
                 rec["stuck_state"] = state()
                 rec["geom_after"] = str(geom())
@@ -436,10 +455,54 @@ def main():
                     ok = tap(geom().center())
                     r = wait_until(is_open, 3) is not None
                     return {"inject": ok, "open": r, "cursor_after_tap": cursor_win()}
+                def a_tap_day():
+                    r = a_tap()
+                    tap(day_spot())
+                    wait(0.3)
+                    return {**r, "open_after_day_tap": M(is_open)}
+
+                def a_tap_hold_menu():
+                    r = a_tap()
+                    touch_hold(day_spot(), 1.4)
+                    wait(0.6)
+                    r["menu"] = M(lambda: QApplication.activePopupWidget() is not None)
+                    return r
+
+                def a_touch_drag():
+                    r = a_tap()
+                    p = empty_spot()
+                    touch_hold(p, 0.6, QPoint(p.x() - 40, p.y() + 30))
+                    wait(0.5)
+                    return r
+
+                def a_tap_then_mouse():
+                    r = a_tap()
+                    g = geom()
+                    for k in range(20):
+                        move(QPoint(g.left() + 40 + k * 9, g.top() + 60 + k * 11))
+                        wait(0.1)
+                    r["open_while_mouse_on_it"] = M(is_open)
+                    return r
+
                 for on_bottom in (False, True):
-                    run("touch tap tile, then nothing (stays open: the pointer is still on it)", on_bottom, a_tap,
-                        leave=lambda: None, close_limit=3, must_close=False)
-                    run("touch tap tile, then tap desktop", on_bottom, a_tap, leave=lambda: tap(away))
+                    run("touch: tap tile, then nothing (shrinks after 8 s)", on_bottom, a_tap,
+                        leave=lambda: None, close_limit=12, min_open=6.5)
+                    run("touch: tap tile, tap a day, then nothing", on_bottom, a_tap_day,
+                        leave=lambda: None, close_limit=12, min_open=6.5)
+                    run("touch: tap tile, then tap desktop (at once)", on_bottom, a_tap, leave=lambda: tap(away),
+                        close_limit=1.2)
+                    run("touch: press-and-hold menu, then tap desktop", on_bottom, a_tap_hold_menu,
+                        leave=lambda: (tap(away), wait(0.3), tap(away)), close_limit=3)
+                    run("touch: drag the open calendar, then nothing", on_bottom, a_touch_drag,
+                        leave=lambda: None, close_limit=12)
+                    run("touch: tap tile, then mouse on it, then mouse away", on_bottom, a_tap_then_mouse)
+            # a very quick mouse click elsewhere (shorter than the 30 ms check) still closes it at once
+            for on_bottom in (False, True):
+                def quick_away():
+                    M(lambda: setattr(s, "hide_delay", 4.0))
+                    click(away, gap=0.0)
+                run("very quick click elsewhere closes at once", on_bottom, a_click_tile, leave=quick_away,
+                    close_limit=1.2)
         except Exception:  # noqa: BLE001
             traceback.print_exc()
         finally:
@@ -447,7 +510,7 @@ def main():
             bad = [r["name"] + (" (on desktop)" if r.get("on_bottom") else "") for r in results
                    if ("closed" in r and not r["closed"] and r.get("must_close")) or "error" in r]
             print("STUCK OPEN:", bad)
-            print("tile real-mouse test", "FAILED" if bad else "OK")
+            print("tile real mouse/touch test", "FAILED" if bad else "OK")
             sys.stdout.flush()
             os._exit(1 if bad else 0)
 

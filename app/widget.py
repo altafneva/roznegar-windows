@@ -6,7 +6,7 @@ import time
 from datetime import date, datetime, timedelta
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QAction, QColor, QCursor, QFont, QFontMetrics, QImage, QPainter,
+from PySide6.QtGui import (QAction, QColor, QCursor, QFont, QFontMetrics, QImage, QInputDevice, QPainter,
                            QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import (QDialog, QApplication, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene,
                                QMenu, QWidget)
@@ -31,6 +31,8 @@ MAX_EVENT_LINES = 8
 EVENT_LH = 25
 TILE_SMALL, TILE_BIG = 96, 256          # tile mode sizes (Explorer's "large" / "extra large" icons)
 TILE_DWELL = 0.15                       # seconds the mouse must rest on the tile before it opens
+TOUCH_IDLE = 8.0                        # touch has no hover: the calendar opened by a tap shrinks after this many
+                                        # seconds without a tap on it (a tap anywhere else shrinks it at once)
 
 
 
@@ -157,6 +159,10 @@ class CalendarWidget(QWidget):
         self._t_hover = None
         self._t_away = None
         self._out_click = False          # the mouse button went down outside the open calendar
+        self._touch = False              # the last input on the calendar was a finger (no hover to go by)
+        self._touch_t = 0.0
+        self._touch_cur = None           # where the pointer was left by that tap
+        self._park = None                # pointer left on the tile by a tap: it does not count as hovering
         self._was_down = False
         self._diag_t = 0.0
         self._t_open_at = 0.0
@@ -1276,6 +1282,7 @@ class CalendarWidget(QWidget):
         return None
 
     def mouseMoveEvent(self, e):
+        self._note_input(e)
         if self._tile_on() and self._tk < 1.0:
             self._tile_mouse_move(e)
             return
@@ -1307,6 +1314,7 @@ class CalendarWidget(QWidget):
             self.update()
 
     def mousePressEvent(self, e):
+        self._note_input(e)
         if e.button() != Qt.MouseButton.LeftButton:
             return
         if self._tile_on() and self._tk < 1.0:
@@ -1324,6 +1332,7 @@ class CalendarWidget(QWidget):
         self._press_hit = h
 
     def mouseReleaseEvent(self, e):
+        self._note_input(e)
         if self._tile_on() and self._tk < 1.0:
             if e.button() == Qt.MouseButton.LeftButton and self._tile_press is not None:
                 moved = (e.position() - self._tile_press).manhattanLength()
@@ -1360,6 +1369,7 @@ class CalendarWidget(QWidget):
             self.shift_month(-1 if dy > 0 else 1)
 
     def mouseDoubleClickEvent(self, e):
+        self._note_input(e)
         if e.button() != Qt.MouseButton.LeftButton:
             return
         if self._tile_on() and (self._tk < 1.0 or time.monotonic() - self._t_open_at < 0.6):
@@ -1642,6 +1652,7 @@ class CalendarWidget(QWidget):
         self._t_hover = self._t_away = None
         self._out_click = False
         self._was_down = self._button_down()
+        winapi.left_pressed_since()                                    # forget the click that opened it
         self._t_open_at = time.monotonic()
         self._tile_set_target(1.0)
 
@@ -1687,7 +1698,10 @@ class CalendarWidget(QWidget):
         cur, g = QCursor.pos(), self._tile_visible_rect()
         if self._tk_target <= 0.0:                                   # the tile (or closing)
             pressed = self._button_down()
-            if g.contains(cur) and not pressed and winapi.window_under_cursor(int(self.winId())):
+            if self._park is not None and cur != self._park:
+                self._park = None                                    # the pointer moved: hovering counts again
+            if self._park is None and g.contains(cur) and not pressed \
+                    and winapi.window_under_cursor(int(self.winId())):
                 if self._tk > 0.0:
                     self._tile_open()                                # the mouse came back while it was closing
                 elif self._t_hover is None:
@@ -1700,9 +1714,14 @@ class CalendarWidget(QWidget):
             over = self._pointer_on(cur, g)
             dialog_open = self._dialog_open()
             popup = QApplication.activePopupWidget() is not None
+            if self._touch and self._touch_check(
+                    cur, g, dialog_open or popup or self._press_pos is not None or self._drag_started):
+                self._was_down = self._button_down()
+                return
             # a click somewhere else (another program, the desktop, the taskbar) closes it at once, like a flyout
             down = self._button_down()
-            if down and not self._was_down and not over and not dialog_open and not popup \
+            quick = winapi.left_pressed_since()                    # a click too quick for the 30 ms check
+            if (down and not self._was_down or quick and not down) and not over and not dialog_open and not popup \
                     and self._press_pos is None and not self._drag_started:
                 self._out_click = True
             self._was_down = down
@@ -1719,6 +1738,45 @@ class CalendarWidget(QWidget):
                 self._tile_close()
             if not over:
                 self._stuck_diag(cur, g, dialog_open, popup)
+
+    def _note_input(self, e):
+        """Remember whether the calendar is being used with a finger (mouse events made from a touch)."""
+        touch = False
+        try:
+            dev = e.pointingDevice()
+            touch = dev is not None and dev.type() == QInputDevice.DeviceType.TouchScreen
+            touch = touch or e.source() != Qt.MouseEventSource.MouseEventNotSynthesized
+        except Exception:  # noqa: BLE001
+            pass
+        if touch:
+            self._touch, self._touch_t, self._touch_cur = True, time.monotonic(), QCursor.pos()
+        elif e.type() != QEvent.Type.MouseMove or self._touch_cur is None or QCursor.pos() != self._touch_cur:
+            self._touch = False                                        # a real mouse is used
+        self._park = None
+
+    def _touch_check(self, cur, g, busy):
+        """The open calendar after a tap: the pointer stays where the finger was, so hovering means nothing.
+        A tap (or the mouse) somewhere else shrinks it at once; no tap on it for TOUCH_IDLE seconds shrinks it too.
+        Returns True when it handled this check."""
+        now = time.monotonic()
+        if busy:
+            self._touch_t = now
+            return True
+        if cur != self._touch_cur and now - getattr(self, "_moved_t", 0.0) < 0.6:
+            self._touch_cur, self._touch_t = QPoint(cur), now          # the calendar is being dragged by a finger
+            return True
+        if cur != self._touch_cur:
+            if g.contains(cur):
+                self._touch = False                                    # the mouse moved on the calendar
+                return False
+            self._touch = False
+            self._tile_close()                                         # a tap (or the mouse) somewhere else
+            return True
+        if now - self._touch_t >= max(TOUCH_IDLE, self.s.hide_delay):
+            self._touch = False
+            self._park = QPoint(cur)
+            self._tile_close()
+        return True
 
     def _pointer_on(self, cur, g):
         """Is the mouse really on the calendar g? Not when another program's window or the taskbar is under it (a
@@ -1786,6 +1844,7 @@ class CalendarWidget(QWidget):
 
     # moving the tile / the open calendar by hand ----------------------------------
     def _tile_user_moved(self):
+        self._moved_t = time.monotonic()                               # (a finger dragging the calendar moves the pointer)
         if self._tk <= 0.0 and self._tk_target <= 0.0:
             self._tile_pos = self.pos()
         elif self._tk >= 1.0:
