@@ -1721,14 +1721,11 @@ class CalendarWidget(QWidget):
                 self._stuck_diag(cur, g, dialog_open, popup)
 
     def _pointer_on(self, cur, g):
-        """Is the mouse really on the calendar g? Not when it is on the taskbar or off the usable screen area (a tall
-        calendar can reach under the taskbar), and not when another program's window is under it."""
+        """Is the mouse really on the calendar g? Not when another program's window or the taskbar is under it (a
+        tall calendar can reach under the taskbar: the mouse on the taskbar kept it open for good)."""
         if not g.adjusted(-6, -6, 6, 6).contains(cur):
             return False
-        scr = QApplication.screenAt(cur)
-        if scr is not None and not scr.availableGeometry().contains(cur):
-            return False
-        return not winapi.covered_by_other_program()
+        return not winapi.covered_by_other_program(taskbar_covers=True)
 
     @staticmethod
     def _dialog_open():

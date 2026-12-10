@@ -149,10 +149,10 @@ def window_under_cursor(hwnd: int) -> bool:
         return True
 
 
-def covered_by_other_program() -> bool:
+def covered_by_other_program(taskbar_covers: bool = False) -> bool:
     """True if the window right under the mouse pointer is a normal window of ANOTHER program (so the pointer is not
     really on our calendar even if it is inside its rectangle). The desktop, the taskbar and our own windows
-    (tooltips, menus, dialogs) do not count. False whenever unsure."""
+    (tooltips, menus, dialogs) do not count; the taskbar counts only with taskbar_covers. False whenever unsure."""
     if not IS_WIN:
         return False
     try:
@@ -173,7 +173,9 @@ def covered_by_other_program() -> bool:
             return False
         buf = ctypes.create_unicode_buffer(64)
         u.GetClassNameW(wintypes.HWND(root), buf, 64)
-        return buf.value not in ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd")
+        if buf.value in ("Shell_TrayWnd", "Shell_SecondaryTrayWnd"):
+            return taskbar_covers              # the taskbar is above a calendar kept behind windows / reaching under it
+        return buf.value not in ("Progman", "WorkerW")
     except Exception:  # noqa: BLE001
         return False
 

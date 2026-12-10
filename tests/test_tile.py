@@ -47,7 +47,7 @@ def main(outdir=None):
     # the pointer is simulated here, so Windows must not be asked where the real one is (test_hover.py does that)
     from app import winapi
     winapi.window_under_cursor = lambda hwnd: True
-    winapi.covered_by_other_program = lambda: False
+    winapi.covered_by_other_program = lambda *a, **k: False
     winapi.left_button_down = lambda: None
     ctrl = Controller(app)
     w = ctrl.widget
