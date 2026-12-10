@@ -260,6 +260,53 @@ def main():
     ctrl._note_dlg.close()
     must(is_closed, 3.0, "stuck open after the note window closed", w)
 
+    # --- a minimised window of ours does not keep it open
+    Cursor.p = on_tile
+    must(is_open, 2.0, "did not open on hover", w)
+    ctrl.open_note(date.today())
+    wait(0.2)
+    ctrl._note_dlg.showMinimized()
+    Cursor.p = AWAY
+    must(is_closed, 3.0, "a minimised note window kept the calendar open", w)
+    ctrl._note_dlg.close()
+
+    # --- a click somewhere else closes it at once (no waiting for the hide-delay)
+    s.hide_delay = 3.0
+    Cursor.p = on_tile
+    must(is_open, 2.0, "did not open on hover", w)
+    Cursor.p = AWAY
+    wait(0.1)
+    if REAL:
+        import ctypes
+        ctypes.windll.user32.mouse_event(0x2, 0, 0, 0, 0)
+        wait(0.06)
+        ctypes.windll.user32.mouse_event(0x4, 0, 0, 0, 0)
+    else:
+        down = [False]
+        real_down = w._button_down
+        w._button_down = lambda: down[0]
+        wait(0.05)
+        down[0] = True
+        wait(0.08)
+        down[0] = False
+    t = must(is_closed, 1.2, "a click elsewhere did not close the calendar", w)
+    print(f"  click elsewhere closed it in {t * 1000:.0f} ms")
+    if not REAL:
+        w._button_down = real_down
+    # ...but a click ON the calendar does not
+    Cursor.p = on_tile
+    must(is_open, 2.0, "did not open on hover", w)
+    rect = w._nav["next"]
+    pt = QPoint(int(rect.center().x() * w.sc), int(rect.center().y() * w.sc))
+    Cursor.p = w.mapToGlobal(pt)
+    QTest.mouseClick(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, pt)
+    wait(0.6)
+    assert is_open(), "a click on the calendar closed it"
+    w.go_today()
+    Cursor.p = AWAY
+    must(is_closed, 5.0, "did not close", w)
+    s.hide_delay = 0.4
+
     # --- auto-hide mode: slides away after the delay, comes back at the screen edge
     s.tile_mode, s.autohide, s.hide_delay = False, True, 0.3
     ctrl._settings_changed()

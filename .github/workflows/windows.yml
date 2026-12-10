@@ -30,6 +30,8 @@ jobs:
         env:
           ROZNEGAR_REAL_MOUSE: "1"
         run: python tests/test_hover.py
+      - name: Tile mode used in many real ways (clicks, drags, menus, dialogs, touch) must always shrink back
+        run: python -X faulthandler tests/test_tile_real.py
       - name: Quitting like the real app does, 6 times (must never crash)
         shell: bash
         run: |

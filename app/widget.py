@@ -156,6 +156,9 @@ class CalendarWidget(QWidget):
         self._tile_press = None
         self._t_hover = None
         self._t_away = None
+        self._out_click = False          # the mouse button went down outside the open calendar
+        self._was_down = False
+        self._diag_t = 0.0
         self._t_open_at = 0.0
         self._full_w = self._full_h = 0
         self._coff = QPointF(0, 0)       # where the full calendar's top-left lies inside the window while it grows
@@ -196,7 +199,7 @@ class CalendarWidget(QWidget):
         self._ah_anim.timeout.connect(self._ah_step)
         self._ah_poll = QTimer(self)
         self._ah_poll.setInterval(100)
-        self._ah_poll.timeout.connect(self._ah_check)
+        self._ah_poll.timeout.connect(lambda: self._guarded(self._ah_check))
         if self._ah_active():                      # only needed while auto-hide is on
             self._ah_poll.start()
         self._tile_anim = QTimer(self)
@@ -205,7 +208,7 @@ class CalendarWidget(QWidget):
         self._tile_anim.timeout.connect(self._tile_step)
         self._tile_poll = QTimer(self)
         self._tile_poll.setInterval(30)
-        self._tile_poll.timeout.connect(self._tile_check)
+        self._tile_poll.timeout.connect(lambda: self._guarded(self._tile_check))
         if self._tile_active:
             self._tile_poll.start()
         self.apply_position(save=False)
@@ -410,8 +413,7 @@ class CalendarWidget(QWidget):
         on_edge = (a.top() <= cur.y() <= a.bottom() and g.top() <= cur.y() <= g.bottom() and
                    (cur.x() <= a.left() + 1 if left_side else cur.x() >= a.right() - 1))
         over = g.adjusted(-6, -6, 6, 6).contains(cur) and self._ah_shown > 0.6
-        dialog_open = any(w.isVisible() and isinstance(w, QDialog) and getattr(w, "keeps_calendar_open", True)
-                          for w in QApplication.topLevelWidgets())      # (reminder popups do not count)
+        dialog_open = self._dialog_open()                 # (reminder popups do not count)
         self._clear_stale_press()
         if self._ah_shown < 0.6:
             if on_edge or g.contains(cur):
@@ -1638,11 +1640,14 @@ class CalendarWidget(QWidget):
         if self._tk <= 0.0:
             self._tile_set_anchor()
         self._t_hover = self._t_away = None
+        self._out_click = False
+        self._was_down = self._button_down()
         self._t_open_at = time.monotonic()
         self._tile_set_target(1.0)
 
     def _tile_close(self):
         self._t_hover = self._t_away = None
+        self._out_click = False
         self._tile_set_target(0.0)
 
     def _tile_step(self):
@@ -1692,17 +1697,85 @@ class CalendarWidget(QWidget):
             else:
                 self._t_hover = None
         elif self._tk >= 1.0:                                        # the full calendar is open
-            over = g.adjusted(-6, -6, 6, 6).contains(cur) and not winapi.covered_by_other_program()
-            dialog_open = any(w.isVisible() and isinstance(w, QDialog) and getattr(w, "keeps_calendar_open", True)
-                              for w in QApplication.topLevelWidgets())      # (reminder popups do not count)
-            busy = (over or dialog_open or QApplication.activePopupWidget() is not None
-                    or self._press_pos is not None or self._drag_started)
+            over = self._pointer_on(cur, g)
+            dialog_open = self._dialog_open()
+            popup = QApplication.activePopupWidget() is not None
+            # a click somewhere else (another program, the desktop, the taskbar) closes it at once, like a flyout
+            down = self._button_down()
+            if down and not self._was_down and not over and not dialog_open and not popup \
+                    and self._press_pos is None and not self._drag_started:
+                self._out_click = True
+            self._was_down = down
+            if self._out_click and not down:
+                self._out_click = False
+                self._tile_close()
+                return
+            busy = (over or dialog_open or popup or self._press_pos is not None or self._drag_started)
             if busy:
                 self._t_away = None
             elif self._t_away is None:
                 self._t_away = time.monotonic()
             elif time.monotonic() - self._t_away >= self.s.hide_delay:
                 self._tile_close()
+            if not over:
+                self._stuck_diag(cur, g, dialog_open, popup)
+
+    def _pointer_on(self, cur, g):
+        """Is the mouse really on the calendar g? Not when it is on the taskbar or off the usable screen area (a tall
+        calendar can reach under the taskbar), and not when another program's window is under it."""
+        if not g.adjusted(-6, -6, 6, 6).contains(cur):
+            return False
+        scr = QApplication.screenAt(cur)
+        if scr is not None and not scr.availableGeometry().contains(cur):
+            return False
+        return not winapi.covered_by_other_program()
+
+    @staticmethod
+    def _dialog_open():
+        """A window of ours that the user is working in (a reminder popup or a minimised window does not count)."""
+        for w in QApplication.topLevelWidgets():
+            if isinstance(w, QDialog) and w.isVisible() and not w.isMinimized() \
+                    and getattr(w, "keeps_calendar_open", True):
+                return True
+        return False
+
+    def _guarded(self, fn):
+        """Run a hover check; an error in it must not leave the calendar open for good: log it and carry on."""
+        try:
+            fn()
+        except Exception:  # noqa: BLE001
+            import traceback
+            self._debug_log("hover check failed:\n" + traceback.format_exc())
+            if self._tile_on() and self._tk >= 1.0 and not self.geometry().contains(QCursor.pos()):
+                self._tile_close()
+
+    def _stuck_diag(self, cur, g, dialog_open, popup):
+        """The mouse is away but the calendar stays open for long: write down why (tile-debug.log in the data
+        folder), at most every 30 s, so a "stays open" report can be traced."""
+        if self._t_away is not None and time.monotonic() - self._t_away < self.s.hide_delay + 8:
+            return
+        if self._t_away is None and not (dialog_open or popup or self._press_pos is not None or self._drag_started):
+            return
+        now = time.monotonic()
+        if now - self._diag_t < 30:
+            return
+        self._diag_t = now
+        dlgs = [type(w).__name__ for w in QApplication.topLevelWidgets() if isinstance(w, QDialog) and w.isVisible()]
+        self._debug_log(f"open with the mouse away: cursor={cur.x()},{cur.y()} rect={g.x()},{g.y()},{g.width()}x"
+                        f"{g.height()} dialogs={dlgs} popup={popup} press={self._press_pos is not None} "
+                        f"drag={self._drag_started} button={self._button_down()} t_away={self._t_away} "
+                        f"hide_delay={self.s.hide_delay} tk={self._tk}/{self._tk_target}")
+
+    def _debug_log(self, text):
+        try:
+            from .util import data_dir
+            path = data_dir() / "tile-debug.log"
+            if path.exists() and path.stat().st_size > 200_000:
+                path.unlink()
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {text}\n")
+        except Exception:  # noqa: BLE001
+            pass
 
     def _tile_mouse_move(self, e):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
