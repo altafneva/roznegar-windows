@@ -1,6 +1,8 @@
 """Probe (real Windows only): tile mode opened and used in many real ways (real mouse clicks, drags, menus, touch),
 then left alone. Reports which ways leave the calendar stuck open. Writes JSON to the path given as argv[1]."""
 import ctypes
+import faulthandler
+import threading
 import json
 import os
 import sys
@@ -14,9 +16,8 @@ from pathlib import Path
 os.environ["ROZNEGAR_DATA"] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from PySide6.QtCore import QPoint, QPointF, QTimer  # noqa: E402
+from PySide6.QtCore import QObject, QPoint, QPointF, QRect, QTimer, Qt, Signal  # noqa: E402
 from PySide6.QtGui import QCursor  # noqa: E402
-from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialog  # noqa: E402
 
 from app.controller import Controller  # noqa: E402
@@ -27,20 +28,45 @@ results = []
 
 
 def wait(s):
-    end = time.monotonic() + s
-    while time.monotonic() < end:
-        QApplication.processEvents()
-        QTest.qWait(3)
+    time.sleep(s)
 
 
 def wait_until(cond, limit):
     t0 = time.monotonic()
     while time.monotonic() - t0 < limit:
-        if cond():
+        if M(cond):
             return time.monotonic() - t0
-        QApplication.processEvents()
-        QTest.qWait(3)
+        time.sleep(0.01)
     return None
+
+
+class _Main(QObject):
+    sig = Signal(object)
+
+    def __init__(self):
+        super().__init__()
+        self.sig.connect(self._run, Qt.ConnectionType.QueuedConnection)
+
+    def _run(self, job):
+        fn, box, ev = job
+        try:
+            box.append(fn())
+        except Exception:  # noqa: BLE001
+            box.append(None)
+            traceback.print_exc()
+        ev.set()
+
+
+_MAIN = None
+
+
+def M(fn, timeout=10):
+    """Run fn on the Qt (main) thread and return its result."""
+    box, ev = [], threading.Event()
+    _MAIN.sig.emit((fn, box, ev))
+    if not ev.wait(timeout):
+        return "TIMEOUT(main thread busy)"
+    return box[0]
 
 
 def move(p):
@@ -113,7 +139,10 @@ def tap(p):
 
 
 def main():
+    global _MAIN
+    faulthandler.dump_traceback_later(900, exit=True)
     app = QApplication(sys.argv)
+    _MAIN = _Main()
     ctrl = Controller(app)
     w = ctrl.widget
     s = ctrl.ss.data
@@ -123,14 +152,23 @@ def main():
     for i in range(20):
         ctrl.store.add(date.today().replace(day=1 + i % 28), f"note {i}")
 
+    def close_all():
+        for x in QApplication.topLevelWidgets():
+            if isinstance(x, QDialog) and x.isVisible():
+                x.close()
+        if QApplication.activePopupWidget() is not None:
+            QApplication.activePopupWidget().close()
+
     def setup(on_bottom):
-        s.always_on_bottom = on_bottom
-        s.position, s.pos_side = "top", "right"
-        s.tile_mode, s.autohide, s.hide_delay = True, False, 1.0
-        w._apply_flags()
-        ctrl._settings_changed()
+        def f():
+            s.always_on_bottom = on_bottom
+            s.position, s.pos_side = "top", "right"
+            s.tile_mode, s.autohide, s.hide_delay = True, False, 1.0
+            w._apply_flags()
+            ctrl._settings_changed()
+        M(f)
         move(away)
-        w._tile_close()
+        M(w._tile_close)
         wait_until(lambda: w._tk == 0.0, 3)
         wait(0.3)
 
@@ -141,36 +179,47 @@ def main():
         return w._tk == 0.0
 
     def state():
-        dlgs = [type(x).__name__ for x in QApplication.topLevelWidgets() if x.isVisible() and isinstance(x, QDialog)]
-        from app import winapi
-        return {"tk": w._tk, "tk_target": w._tk_target, "cursor_qt": [QCursor.pos().x(), QCursor.pos().y()],
-                "cursor_win": cursor_win(), "geom": [w.x(), w.y(), w.width(), w.height()],
-                "press_pos": w._press_pos is not None, "drag_started": w._drag_started,
-                "popup": QApplication.activePopupWidget() is not None, "dialogs": dlgs,
-                "button_down": w._button_down(), "covered": winapi.covered_by_other_program(),
-                "t_away": w._t_away, "visible": w.isVisible(), "user_hidden": w.user_hidden}
+        def f():
+            dlgs = [type(x).__name__ for x in QApplication.topLevelWidgets() if x.isVisible() and isinstance(x, QDialog)]
+            from app import winapi
+            return {"tk": w._tk, "tk_target": w._tk_target, "cursor_qt": [QCursor.pos().x(), QCursor.pos().y()],
+                    "cursor_win": cursor_win(), "geom": [w.x(), w.y(), w.width(), w.height()],
+                    "press_pos": w._press_pos is not None, "drag_started": w._drag_started,
+                    "popup": QApplication.activePopupWidget() is not None, "dialogs": dlgs,
+                    "button_down": w._button_down(), "covered": winapi.covered_by_other_program(),
+                    "t_away": w._t_away, "visible": w.isVisible(), "user_hidden": w.user_hidden,
+                    "active_window": type(QApplication.activeWindow()).__name__}
+        return M(f)
+
+    def geom():
+        return M(lambda: QRect(w.geometry()))
 
     def open_by_hover():
-        move(w.geometry().center())
+        move(geom().center())
         return wait_until(is_open, 3) is not None
 
     def empty_spot():
-        g = w.geometry()
-        for yy in range(8, g.height() - 8, 6):
-            for xx in range(8, g.width() - 8, 6):
-                if w._hit(w._logical(QPointF(xx, yy))) is None:
-                    return w.mapToGlobal(QPoint(xx, yy))
-        return None
+        def f():
+            g = w.geometry()
+            for yy in range(8, g.height() - 8, 6):
+                for xx in range(8, g.width() - 8, 6):
+                    if w._hit(w._logical(QPointF(xx, yy))) is None:
+                        return w.mapToGlobal(QPoint(xx, yy))
+            return None
+        return M(f)
 
     def day_spot():
-        r, d = w._cells[len(w._cells) // 2]
-        return w.mapToGlobal(QPoint(int(r.center().x() * w.sc + w._coff.x()), int(r.center().y() * w.sc + w._coff.y())))
+        def f():
+            r, d = w._cells[len(w._cells) // 2]
+            return w.mapToGlobal(QPoint(int(r.center().x() * w.sc + w._coff.x()),
+                                        int(r.center().y() * w.sc + w._coff.y())))
+        return M(f)
 
     def run(name, on_bottom, action, leave=lambda: move(away), close_limit=4.0):
         rec = {"name": name, "on_bottom": on_bottom}
         try:
             setup(on_bottom)
-            rec["opened"] = bool(action())
+            rec["opened"] = action()
             rec["after_action"] = state()
             leave()
             t = wait_until(is_closed, close_limit)
@@ -178,25 +227,28 @@ def main():
             rec["close_s"] = t
             if t is None:
                 rec["stuck_state"] = state()
+                rec["geom_after"] = str(geom())
         except Exception:  # noqa: BLE001
             rec["error"] = traceback.format_exc()
-        # clean up
-        for x in QApplication.topLevelWidgets():
-            if isinstance(x, QDialog) and x.isVisible():
-                x.close()
-        if QApplication.activePopupWidget() is not None:
-            QApplication.activePopupWidget().close()
-        w._press_pos = None
-        w._drag_started = False
+        u.mouse_event(0x4, 0, 0, 0, 0)
+        u.keybd_event(0x1B, 0, 0, 0)
+        u.keybd_event(0x1B, 0, 2, 0)
+        wait(0.2)
+        M(close_all)
+        def clean():
+            w._press_pos = None
+            w._drag_started = False
+        M(clean)
         results.append(rec)
         print(json.dumps(rec, default=str))
         sys.stdout.flush()
+        Path(OUT).write_text(json.dumps(results, indent=1, default=str), encoding="utf-8")
 
     def a_hover():
         return open_by_hover()
 
     def a_click_tile():
-        click(w.geometry().center())
+        click(geom().center())
         return wait_until(is_open, 3) is not None
 
     def a_click_day():
@@ -210,7 +262,14 @@ def main():
         if p is None:
             return "no empty spot"
         click(p)
-        wait(0.3)
+        wait(0.5)
+        return ok
+
+    def a_click_empty_slow():
+        ok = open_by_hover()
+        p = empty_spot()
+        click(p, gap=0.25)
+        wait(0.5)
         return ok
 
     def a_drag_calendar():
@@ -218,7 +277,7 @@ def main():
         p = empty_spot()
         move(p)
         u.mouse_event(0x2, 0, 0, 0, 0)
-        wait(0.1)
+        wait(0.15)
         for k in range(10):
             u.SetCursorPos(p.x() - 4 * k, p.y() + 3 * k)
             wait(0.03)
@@ -228,18 +287,17 @@ def main():
 
     def a_double_day():
         ok = open_by_hover()
-        p = day_spot()
-        move(p)
+        move(day_spot())
         for _ in range(2):
             u.mouse_event(0x2, 0, 0, 0, 0)
+            wait(0.02)
             u.mouse_event(0x4, 0, 0, 0, 0)
             wait(0.04)
         wait(0.6)
-        for x in QApplication.topLevelWidgets():
-            if isinstance(x, QDialog) and x.isVisible():
-                x.close()
+        st = state()
+        M(close_all)
         wait(0.2)
-        return ok
+        return {"ok": ok, "dialogs_before_close": st.get("dialogs") if isinstance(st, dict) else st}
 
     def a_wheel():
         ok = open_by_hover()
@@ -252,82 +310,128 @@ def main():
 
     def a_menu_escape():
         ok = open_by_hover()
-        QTimer.singleShot(600, lambda: (u.keybd_event(0x1B, 0, 0, 0), u.keybd_event(0x1B, 0, 2, 0)))
         click(day_spot(), 0x8, 0x10)
-        wait(1.0)
-        return ok
+        wait(0.6)
+        st = state()
+        u.keybd_event(0x1B, 0, 0, 0)
+        u.keybd_event(0x1B, 0, 2, 0)
+        wait(0.3)
+        return {"ok": ok, "popup_was": st.get("popup") if isinstance(st, dict) else st}
 
     def a_menu_click_outside():
         ok = open_by_hover()
-        QTimer.singleShot(600, lambda: (u.SetCursorPos(away2.x(), away2.y()), u.mouse_event(0x2, 0, 0, 0, 0),
-                                        u.mouse_event(0x4, 0, 0, 0, 0)))
         click(day_spot(), 0x8, 0x10)
-        wait(1.0)
+        wait(0.6)
+        click(away2)
+        wait(0.3)
         return ok
 
-    def a_converter():
+    def a_menu_converter():
         ok = open_by_hover()
-        ctrl.open_date_tools(0) if hasattr(ctrl, "open_date_tools") else w.dateToolsRequested.emit(0)
+        M(lambda: ctrl.open_date_tools(0))
         wait(0.5)
-        for x in QApplication.topLevelWidgets():
-            if isinstance(x, QDialog) and x.isVisible():
-                x.close()
+        M(close_all)
         wait(0.2)
         return ok
 
     def a_settings():
         ok = open_by_hover()
-        w.settingsRequested.emit()
+        M(ctrl.open_settings)
         wait(0.5)
-        for x in QApplication.topLevelWidgets():
-            if isinstance(x, QDialog) and x.isVisible():
-                x.close()
+        M(close_all)
         wait(0.2)
         return ok
 
+    def a_settings_x():
+        """open settings, close it with a real click on its X button"""
+        ok = open_by_hover()
+        M(ctrl.open_settings)
+        wait(0.7)
+        g = M(lambda: QRect(ctrl._settings_dlg.frameGeometry()) if ctrl._settings_dlg else None)
+        if g is not None:
+            click(QPoint(g.right() - 20, g.top() + 15))
+            wait(0.5)
+        return {"ok": ok, "dlg_left": M(lambda: ctrl._settings_dlg is not None)}
+
     def a_click_desktop_after():
+        return open_by_hover()
+
+    def a_hover_long():
+        ok = open_by_hover()
+        g = geom()
+        for k in range(30):
+            move(QPoint(g.left() + 30 + (k * 37) % (g.width() - 60), g.top() + 30 + (k * 53) % (g.height() - 60)))
+            wait(0.1)
+        return ok
+
+    def a_move_out_slowly():
         ok = open_by_hover()
         return ok
 
-    for on_bottom in (False, True):
-        run("hover", on_bottom, a_hover)
-        run("click tile", on_bottom, a_click_tile)
-        run("click day", on_bottom, a_click_day)
-        run("click empty spot", on_bottom, a_click_empty)
-        run("drag open calendar", on_bottom, a_drag_calendar)
-        run("double-click day + note closed", on_bottom, a_double_day)
-        run("wheel", on_bottom, a_wheel)
-        run("right-click menu + Esc", on_bottom, a_menu_escape)
-        run("right-click menu + click outside", on_bottom, a_menu_click_outside)
-        run("converter opened+closed", on_bottom, a_converter)
-        run("settings opened+closed", on_bottom, a_settings)
-        run("hover then click on desktop", on_bottom, a_click_desktop_after, leave=lambda: click(away))
+    def leave_slowly():
+        g = geom()
+        p = g.center()
+        while p.x() > away.x():
+            p = QPoint(p.x() - 15, min(p.y() + 10, away.y()))
+            move(p)
+        move(away)
 
-    rec = {"name": "touch init", "ok": touch_init()}
-    results.append(rec)
-    print(rec)
-    if TOUCH_OK:
-        for on_bottom in (False, True):
-            def a_tap():
-                ok = tap(w.geometry().center())
-                r = wait_until(is_open, 3) is not None
-                return {"inject": ok, "open": r, "cursor_after_tap": cursor_win()}
+    def leave_offscreen():
+        move(QPoint(scr.right() + 1, scr.top() + 5))    # top-right corner, beyond the available area
 
-            def a_tap_day():
-                tap(w.geometry().center())
-                r = wait_until(is_open, 3) is not None
-                tap(day_spot())
-                return {"open": r, "cursor_after_tap": cursor_win()}
-            run("touch tap tile, then nothing", on_bottom, a_tap, leave=lambda: None, close_limit=6)
-            run("touch tap tile, then tap desktop", on_bottom, a_tap, leave=lambda: tap(away))
-            run("touch tap tile+day, then nothing", on_bottom, a_tap_day, leave=lambda: None, close_limit=6)
-            run("touch tap tile+day, then tap desktop", on_bottom, a_tap_day, leave=lambda: tap(away))
-            run("touch tap tile, then mouse away", on_bottom, a_tap, leave=lambda: move(away))
+    def leave_taskbar():
+        full = M(lambda: QRect(app.primaryScreen().geometry()))
+        move(QPoint(full.center().x(), full.bottom() - 5))
 
-    Path(OUT).write_text(json.dumps(results, indent=1, default=str), encoding="utf-8")
-    bad = [r["name"] + (" (bottom)" if r.get("on_bottom") else "") for r in results
-           if "closed" in r and not r["closed"]]
-    print("STUCK:", bad)
+    scen = [
+        ("hover", a_hover, None),
+        ("hover long inside", a_hover_long, None),
+        ("leave slowly", a_move_out_slowly, leave_slowly),
+        ("leave to top-right corner", a_hover, leave_offscreen),
+        ("leave to taskbar", a_hover, leave_taskbar),
+        ("click tile", a_click_tile, None),
+        ("click day", a_click_day, None),
+        ("click empty spot", a_click_empty, None),
+        ("click empty spot slow", a_click_empty_slow, None),
+        ("drag open calendar", a_drag_calendar, None),
+        ("double-click day + note closed", a_double_day, None),
+        ("wheel", a_wheel, None),
+        ("right-click menu + Esc", a_menu_escape, None),
+        ("right-click menu + click outside", a_menu_click_outside, None),
+        ("converter opened+closed", a_menu_converter, None),
+        ("settings opened+closed", a_settings, None),
+        ("settings closed with X", a_settings_x, None),
+        ("hover then click on desktop", a_click_desktop_after, lambda: click(away)),
+    ]
+
+    def worker():
+        try:
+            for on_bottom in (False, True):
+                for name, act, lv in scen:
+                    run(name, on_bottom, act, **({"leave": lv} if lv else {}))
+            rec = {"name": "touch init", "ok": touch_init()}
+            results.append(rec)
+            print(rec)
+            if TOUCH_OK:
+                def a_tap():
+                    ok = tap(geom().center())
+                    r = wait_until(is_open, 3) is not None
+                    return {"inject": ok, "open": r, "cursor_after_tap": cursor_win()}
+                for on_bottom in (False, True):
+                    run("touch tap tile, then nothing", on_bottom, a_tap, leave=lambda: None, close_limit=6)
+                    run("touch tap tile, then tap desktop", on_bottom, a_tap, leave=lambda: tap(away))
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+        finally:
+            Path(OUT).write_text(json.dumps(results, indent=1, default=str), encoding="utf-8")
+            bad = [r["name"] + (" (bottom)" if r.get("on_bottom") else "") for r in results
+                   if "closed" in r and not r["closed"]]
+            print("STUCK:", bad)
+            sys.stdout.flush()
+            os._exit(0)
+
+    QTimer.singleShot(500, lambda: threading.Thread(target=worker, daemon=True).start())
+    app.exec()
     return 0
 
 
