@@ -471,8 +471,11 @@ def main():
                 def a_touch_drag():
                     r = a_tap()
                     p = empty_spot()
-                    touch_hold(p, 0.6, QPoint(p.x() - 40, p.y() + 30))
+                    g0 = geom()
+                    touch_hold(p, 0.6, QPoint(p.x() + 30, p.y() + 30))
                     wait(0.5)
+                    r["moved_by"] = str(geom().topLeft() - g0.topLeft())
+                    r["open_after_drag"] = M(is_open)
                     return r
 
                 def a_tap_then_mouse():
