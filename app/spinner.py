@@ -10,6 +10,7 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 MIN_SHOWN = 0.35        # seconds the spinner stays visible at least (a shorter flash looks like a glitch)
+AFTER = 0.30            # and at least this long after the work is done
 
 
 class Spinner(QWidget):
@@ -44,8 +45,7 @@ class Spinner(QWidget):
         p = self.parentWidget()
         if p is not None:
             self.move((p.width() - self.width()) // 2, (p.height() - self.height()) // 2)
-        if not self.isVisible():
-            self.shown_at = time.monotonic()
+        self.shown_at = time.monotonic()
         self._hide.stop()
         self.show()
         self.raise_()
@@ -53,8 +53,8 @@ class Spinner(QWidget):
         self.repaint()          # paint now: the work that follows blocks the event loop
 
     def done(self):
-        left = MIN_SHOWN - (time.monotonic() - self.shown_at)
-        self._hide.start(max(0, int(left * 1000)))
+        left = max(AFTER, MIN_SHOWN - (time.monotonic() - self.shown_at))
+        self._hide.start(int(left * 1000))
 
     def _finish(self):
         self._spin.stop()
