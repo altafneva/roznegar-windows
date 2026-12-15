@@ -91,10 +91,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out"
           cp "dist-installer/Mawaqit-Setup-${MAWAQIT_VERSION}.exe" "$RUNNER_TEMP/out/"
           # rebuild kit: start-here + prompt + the Windows source of this exact commit (never stale)
-          mkdir -p "$RUNNER_TEMP/kit/Mawaqit-rebuild-kit"
-          cp rebuild/START-HERE.md rebuild/REBUILD-PROMPT.md "$RUNNER_TEMP/kit/Mawaqit-rebuild-kit/"
-          git archive --format=tar --prefix=windows/ HEAD | tar -x -C "$RUNNER_TEMP/kit/Mawaqit-rebuild-kit"
-          (cd "$RUNNER_TEMP/kit" && 7z a -tzip -bd -bso0 "$RUNNER_TEMP/out/Mawaqit-rebuild-kit.zip" Mawaqit-rebuild-kit)
+          git archive --format=zip --prefix=Mawaqit-rebuild-kit/windows/ -o kit.zip HEAD
+          mkdir -p kitdocs/Mawaqit-rebuild-kit
+          cp rebuild/START-HERE.md rebuild/REBUILD-PROMPT.md kitdocs/Mawaqit-rebuild-kit/
+          (cd kitdocs && 7z a -tzip -bd -bso0 ../kit.zip Mawaqit-rebuild-kit)
+          mv kit.zip "$RUNNER_TEMP/out/Mawaqit-rebuild-kit.zip"
           cd "$RUNNER_TEMP/out"
           printf 'Mawaqit %s for Windows\nBuilt from %s at %s\nRun: %s/%s/actions/runs/%s\n' "$MAWAQIT_VERSION" "$SRC_BRANCH" "$SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > BUILD-INFO.txt
           git init -q -b ci-output
