@@ -77,17 +77,23 @@ def resource_path(rel: str) -> Path:
 
 
 def data_dir() -> Path:
-    env = os.environ.get("ROZNEGAR_DATA") or os.environ.get("IRACAL_DATA")
+    """Folder with settings.json and notes.json: %APPDATA%\\Mawaqit (~/.mawaqit elsewhere).
+    On the first start after an update, the notes and settings of the older names (Roznegar, IranCalendarWidget) are
+    copied over, so nothing is lost; the old folder is left as it was (a backup)."""
+    env = os.environ.get("MAWAQIT_DATA") or os.environ.get("ROZNEGAR_DATA") or os.environ.get("IRACAL_DATA")
     if env:
         p = Path(env)
     elif os.name == "nt":
-        p = Path(os.environ.get("APPDATA", str(Path.home()))) / "Roznegar"
+        p = Path(os.environ.get("APPDATA", str(Path.home()))) / "Mawaqit"
     else:
-        p = Path.home() / ".roznegar"
-    if not p.exists():
-        old = p.with_name("IranCalendarWidget") if os.name == "nt" else p.with_name(".iran_calendar_widget")
-        if not env and old.exists():        # keep notes and settings made before the app was renamed
-            import shutil
-            shutil.copytree(old, p, ignore=shutil.ignore_patterns("app.lock"))
+        p = Path.home() / ".mawaqit"
+    if not env and not p.exists():
+        olds = ("Roznegar", "IranCalendarWidget") if os.name == "nt" else (".roznegar", ".iran_calendar_widget")
+        for name in olds:                   # keep notes and settings made before the app was renamed
+            old = p.with_name(name)
+            if old.is_dir():
+                import shutil
+                shutil.copytree(old, p, ignore=shutil.ignore_patterns("app.lock", "*.tmp"))
+                break
     p.mkdir(parents=True, exist_ok=True)
     return p

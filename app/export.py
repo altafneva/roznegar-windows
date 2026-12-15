@@ -107,24 +107,16 @@ class _Page:
         self.p.drawText(r, flags | int(Qt.TextFlag.TextSingleLine), s)
 
     def dome(self, x, y, size):
-        """The Roznegar dome icon."""
-        k = size / 120.0
-        p = self.p
-        p.save()
+        """The app icon (Mawaqit)."""
+        from PySide6.QtGui import QImage
+        from .util import resource_path
         x = self.W - x - size if self.mirror else x
-        p.translate(x, y)
-        p.scale(k, k)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#2B3345"))
-        p.drawRoundedRect(QRectF(0, 0, 120, 120), 26, 26)
-        p.setBrush(QColor(AMBER))
-        p.drawRect(QRectF(59, 22, 2, 16))
-        p.drawEllipse(QRectF(56, 18, 8, 8))
-        p.setBrush(QColor(TEAL))
-        p.drawPie(QRectF(24, 40, 72, 88), 0, 180 * 16)
-        p.setBrush(QColor(CREAM))
-        p.drawRoundedRect(QRectF(16, 86, 88, 18), 4, 4)
-        p.restore()
+        img = QImage(str(resource_path("assets/icon.png")))
+        if not img.isNull():
+            self.p.save()
+            self.p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+            self.p.drawImage(QRectF(x, y, size, size), img)
+            self.p.restore()
 
 
 def _month_title(cal, y, m):
@@ -201,7 +193,7 @@ def _draw_month_page(pg: _Page, store, ss, cal, y, m):
 
 def _footer(pg: _Page):
     pg.rect(QRectF(40, pg.H - 40, pg.W - 80, 1), "#D9D4C7")
-    pg.text(tr("روزنگار", "Roznegar") + "  •  " + datetime.now().strftime("%Y-%m-%d"),
+    pg.text(tr("مواقیت", "Mawaqit") + "  •  " + datetime.now().strftime("%Y-%m-%d"),
             QRectF(40, pg.H - 36, pg.W - 80, 22), 11, "#8A8D96", Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
             rtl=False)
 
@@ -275,7 +267,7 @@ def export_pdf(path, store, ss, cal: str, months, with_lists: bool = True) -> st
     writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
     writer.setPageOrientation(QPageLayout.Orientation.Landscape)
     writer.setPageMargins(QMarginsF(0, 0, 0, 0))
-    writer.setTitle(tr("روزنگار", "Roznegar"))
+    writer.setTitle(tr("مواقیت", "Mawaqit"))
     p = QPainter(writer)
     p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
@@ -536,7 +528,7 @@ class ExportDialog(QDialog):
         from . import export_tasks
         cal = self.ss.data.primary_cal
         start, end = self._range(cal)
-        name = {"ics": "Roznegar.ics", "todoist": "Roznegar-todoist.csv", "ticktick": "Roznegar-ticktick.csv"}[ext]
+        name = {"ics": "Mawaqit.ics", "todoist": "Mawaqit-todoist.csv", "ticktick": "Mawaqit-ticktick.csv"}[ext]
         flt = "Calendar (*.ics)" if ext == "ics" else "CSV (*.csv)"
         path, _ = QFileDialog.getSaveFileName(self, tr("ذخیره", "Save"), str(Path.home() / "Documents" / name), flt)
         if not path:
@@ -566,7 +558,7 @@ class ExportDialog(QDialog):
             y, m, _ = calview.ymd(cal, d, self.ss.data.hijri_adjust)
         months = month_list(cal, y, m, self.scope.currentData())
         ext = self.fmt.currentData()
-        stem = f"Roznegar-{y}-{m:02d}" if self.scope.currentData() == "month" else f"Roznegar-{y}"
+        stem = f"Mawaqit-{y}-{m:02d}" if self.scope.currentData() == "month" else f"Mawaqit-{y}"
         flt = "PDF (*.pdf)" if ext == "pdf" else "Excel (*.xlsx)"
         path, _ = QFileDialog.getSaveFileName(self, tr("ذخیره", "Save"), str(Path.home() / "Documents" / f"{stem}.{ext}"),
                                               flt)

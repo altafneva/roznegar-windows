@@ -1,16 +1,16 @@
 import json
 import os
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Optional
 
 
 @dataclass
 class Settings:
-    theme: str = "dark_glass"          # dark_glass | light_glass | dark_solid | light_solid
-    accent: str = "#F5B700"
+    theme: str = "mawaqit"             # key of themes.THEMES (mawaqit = the logo colours, the default)
+    accent: str = "#D6BA78"            # gold of the logo
     accent_follow: Optional[bool] = None   # accent colour follows the wallpaper; None = on for the wallpaper themes only
-    note_color: str = "#4DD0E1"
+    note_color: str = "#2BA89C"
     highlight_notes: bool = True       # master switch for marking days that have notes
     default_highlight: str = "dot"     # highlight style given to new notes: none | dot | full
     glass_strength: int = 55           # 0..100
@@ -20,6 +20,7 @@ class Settings:
     always_on_bottom: bool = True
     locked: bool = False
     hijri_adjust: int = 0              # -2..+2 days
+    hijri_notice: dict = field(default_factory=dict)   # state of the Islamic-table reminders (app/hijri_notice.py)
     autostart: bool = False
     language: str = "fa"               # fa | en : interface language
     primary_cal: str = "solar"         # solar | gregorian | hijri : which calendar is the big/main one
@@ -56,6 +57,9 @@ class Settings:
     tile_size: str = "large"           # large (96 px) | xlarge (256 px)
     tile_x: Optional[int] = None       # where the tile sits (the full calendar keeps its own x / y)
     tile_y: Optional[int] = None
+    sync_enabled: bool = False         # Wi-Fi sync with the phone app (server on this PC)
+    sync_pc_id: str = ""               # random id of this PC, made once
+    sync_phones: list = field(default_factory=list)   # paired phones: [{id, name, key (base64), last (epoch ms)}]
     x: Optional[int] = None
     y: Optional[int] = None
 
@@ -76,6 +80,12 @@ class SettingsStore:
             if k in names:
                 setattr(self.data, k, v)
         d = self.data
+        if not isinstance(d.hijri_notice, dict):
+            d.hijri_notice = {}
+        if not isinstance(d.sync_phones, list):
+            d.sync_phones = []
+        if not isinstance(d.sync_pc_id, str):
+            d.sync_pc_id = ""
         if d.wall_theme_mode not in ("auto", "dark", "light"):
             d.wall_theme_mode = "auto"
         if "corner_radius" not in raw and raw.get("square_corners"):

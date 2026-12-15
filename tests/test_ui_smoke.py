@@ -14,7 +14,7 @@ from PySide6.QtGui import QFont, QFontDatabase  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from app import i18n  # noqa: E402
+from app import i18n, jalali  # noqa: E402
 from app.controller import Controller  # noqa: E402
 from app.dialogs import NoteDialog, NotesManager, SettingsDialog  # noqa: E402
 from app.reminder import ReminderPopup  # noqa: E402
@@ -72,6 +72,31 @@ def main(outdir):
             assert (w.vy, w.vm) != before
             click(w, w._nav["prev"])
             assert (w.vy, w.vm) == before, (lang, cal)
+    # 1b) every calendar runs from 1 AH (July 622) to 3600 AD: the arrows stop at both ends, every day of the
+    #     first and last month can be clicked, and the Islamic digits are drawn from 1 Muharram 1 AH on
+    from app import calview, hijri
+    for lang in ("fa", "en"):
+        for cal in ("solar", "gregorian", "hijri"):
+            ctrl.ss.data.language, ctrl.ss.data.primary_cal = lang, cal
+            ctrl._settings_changed()
+            for end, d0, step in (("first", calview.MIN_DATE, "prev"), ("last", calview.MAX_DATE, "next")):
+                w.jump_to(d0)
+                app.processEvents()
+                before = (w.vy, w.vm)
+                for _ in range(3):
+                    click(w, w._nav[step])                  # real mouse clicks on the arrow
+                    app.processEvents()
+                assert (w.vy, w.vm) == before, (lang, cal, end, before, (w.vy, w.vm))
+                days = [dd for _r, dd in w._cells]
+                assert d0 in days, (lang, cal, end, days[:3], days[-3:])
+                for rect, dd in list(w._cells):
+                    click(w, rect)
+                    assert w.sel == dd, (lang, cal, dd, w.sel)
+                w.grab().save(str(out / f"widget_{cal}_{end}_{lang}.png"))
+            w.jump_to(calview.MIN_DATE)
+            app.processEvents()
+            assert calview.MIN_DATE in [dd for _r, dd in w._cells], (lang, cal)
+    assert hijri.hijri_for(calview.MIN_DATE) == (1, 1, 1)
     ctrl.ss.data.language, ctrl.ss.data.primary_cal = "fa", "solar"
     ctrl._settings_changed()
     w.go_today()
@@ -155,6 +180,18 @@ def main(outdir):
     sd.wop.setValue(80)
     sd.show()
     app.processEvents()
+    # a round spinner shows at once when a setting that re-draws the widget is applied, and goes away by itself
+    QTest.qWait(700)                                   # let the spinners of the settings above finish first
+    assert not sd.spinner.isVisible(), "spinner still up long after the last setting"
+    sd.bgop.setValue(61)                               # opacity sliders only repaint: no spinner needed
+    sd.spin.setValue(2)
+    assert sd.spinner.isVisible(), "spinner not shown while a setting is applied"
+    sd.spinner.grab().save(str(out / "settings_spinner.png"))
+    QTest.qWait(900)
+    assert not sd.spinner.isVisible(), "spinner did not go away"
+    sd.bgop.setValue(60)
+    sd.spin.setValue(1)
+    QTest.qWait(900)
     sd.grab().save(str(out / "dialog_settings.png"))
     assert ctrl.ss.data.theme == "light_glass" and ctrl.ss.data.hijri_adjust == 1
     assert ctrl.ss.data.primary_cal == "gregorian" and ctrl.ss.data.bg_opacity == 60 and ctrl.ss.data.widget_opacity == 80
@@ -277,6 +314,59 @@ def main(outdir):
     app.processEvents()
     dt.grab().save(str(out / "dialog_tools_en.png"))
     assert "days" in dt.out2.text()
+    # the converter takes old Islamic years such as 400 AH (it used to stop at 1200)
+    src = dt.src
+    src.cal.setCurrentIndex(2)                      # hijri
+    src.year.setValue(400)
+    src.month.setCurrentIndex(0)
+    src.day.setValue(1)
+    assert src.year.value() == 400 and src.value() == date(1009, 8, 31), (src.year.value(), src.value())
+    src.cal.setCurrentIndex(1)                      # gregorian keeps the same day
+    assert (src.year.value(), src.value()) == (1009, date(1009, 8, 31)), src.value()
+    src.cal.setCurrentIndex(0)                      # solar too
+    assert src.value() == date(1009, 8, 31), src.value()
+    # the very first Islamic day, and the year view stopping at 1 AH / 3600 AD
+    src.cal.setCurrentIndex(2)
+    src.year.setValue(1)
+    src.month.setCurrentIndex(0)
+    src.day.setValue(1)
+    assert src.year.minimum() == 1 and src.value() == date(622, 7, 19), src.value()
+    src.cal.setCurrentIndex(1)
+    assert src.value() == date(622, 7, 19) and src.year.minimum() == 622
+    src.year.setValue(3600)
+    assert src.year.maximum() == 3600
+    # "Show on calendar" (a real mouse click) opens 1 Muharram 1 AH on the calendar and selects it
+    for cal in ("solar", "gregorian", "hijri"):
+        ctrl.ss.data.primary_cal = cal
+        ctrl._settings_changed()
+        ctrl.open_date_tools(0)
+        dlg = ctrl._tools_dlg
+        dlg.src.cal.setCurrentIndex(2)
+        dlg.src.year.setValue(1)
+        dlg.src.month.setCurrentIndex(0)
+        dlg.src.day.setValue(1)
+        app.processEvents()
+        assert "—" not in dlg.out1.text() and "1" in dlg.out1.text(), dlg.out1.text()
+        QTest.mouseClick(dlg.show_btn, Qt.MouseButton.LeftButton)
+        app.processEvents()
+        assert w.sel == date(622, 7, 19) and calview.MIN_DATE in [dd for _r, dd in w._cells], (cal, w.sel, w.vy, w.vm)
+        dlg.close()
+    ctrl.ss.data.primary_cal = "solar"
+    ctrl._settings_changed()
+    w.go_today()
+    for cal in ("solar", "gregorian", "hijri"):
+        ctrl.ss.data.primary_cal = cal
+        yv2 = YearViewDialog(ctrl.ss, ctrl.store)
+        lo, hi = calview.month_limits(cal)
+        for k, lim in ((-1, lo[0]), (1, hi[0])):
+            yv2.canvas.year = lim
+            yv2._shift(k)
+            assert yv2.canvas.year == lim, (cal, yv2.canvas.year)
+            yv2.show()
+            app.processEvents()
+            yv2.canvas.grab()
+        yv2.close()
+    ctrl.ss.data.primary_cal = "solar"
 
     # 6) reminder pop-up actions + store state
     rm = ctrl.store.add(TODAY, "call", rtime="09:00")
@@ -293,12 +383,41 @@ def main(outdir):
     ctrl._reminder_action(rm, TODAY, "done", "")
     assert ctrl.store.is_done(rm, TODAY)
 
+    # Islamic-table reminders: shown when due, 'Adjust now' opens Settings at the adjustment, then not shown again
+    from app import hijri_notice as hn
+    ctrl.ss.data.hijri_notice = {"autumn_done_year": 1406}
+    assert ctrl.check_hijri_notices(hn.table_end() - timedelta(days=40)) is None
+    nd = ctrl.check_hijri_notices(hn.table_end() - timedelta(days=10))
+    assert nd is not None and set(nd.buttons) == {"adjust", "week", "year"}
+    nd.grab().save(str(out / "notice_runout.png"))
+    nd.buttons["adjust"].click()
+    app.processEvents()
+    assert ctrl._settings_dlg is not None
+    assert ctrl._notice_dlg is None
+    assert ctrl.check_hijri_notices(hn.table_end() - timedelta(days=9)) is None
+    ctrl._settings_dlg and ctrl._settings_dlg.close()
+    ctrl.ss.data.hijri_notice = {}
+    nd = ctrl.check_hijri_notices(jalali.from_jalali(1406, 8, 5))
+    assert nd is not None and set(nd.buttons) == {"week", "done"}
+    nd.grab().save(str(out / "notice_autumn.png"))
+    nd.close()
+    app.processEvents()
+    assert ctrl.ss.data.hijri_notice.get("autumn_done_year") == 1406
+
     i18n.set_lang("fa")
     w.grab()
     print("UI smoke test OK")
     ctrl.quit()
     sys.stdout.flush()
-    os._exit(0)      # skip interpreter teardown of ~20 headless windows (it can crash harmlessly)
+    # skip interpreter teardown of ~20 test windows (it can crash harmlessly); on Windows even os._exit still runs
+    # the DLL clean-up, which crashed now and then on the test machine, so end the process outright
+    if sys.platform == "win32":
+        import ctypes
+        k = ctypes.windll.kernel32
+        k.GetCurrentProcess.restype = ctypes.c_void_p
+        k.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        k.TerminateProcess(k.GetCurrentProcess(), 0)
+    os._exit(0)
 
 
 if __name__ == "__main__":

@@ -63,7 +63,7 @@ def main(wall, out):
     w.show()
     w.move(1920 - w.width() - 44, 34)
     app.processEvents()
-    for theme in ("dark_glass", "light_glass", "dark_solid", "light_solid"):
+    for theme in ("mawaqit", "dark_glass", "light_glass", "dark_solid", "light_solid"):
         ss.data.theme = theme
         w.apply_settings()
         app.processEvents()

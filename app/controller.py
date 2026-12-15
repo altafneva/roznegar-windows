@@ -14,6 +14,7 @@ from .dialogs import NoteDialog, NotesManager, SettingsDialog, not_interested
 from .hotkey import GlobalHotkey
 from .i18n import tr
 from .notes import NoteStore
+from .phonesync import PhoneSync
 from .reminder import ReminderPopup
 from .settings import SettingsStore
 from .review import ReviewDialog
@@ -22,34 +23,32 @@ from .tools import DateToolsDialog, YearViewDialog
 from .util import data_dir, resource_path
 from .widget import CalendarWidget
 
-APP_NAME_FA, APP_NAME_EN = "روزنگار", "Roznegar"
+from . import APP_NAME_EN, APP_NAME_FA, __version__
 
 
-def make_tray_icon(day_text: str, dome: str = "#2BA7A0") -> QIcon:
-    """The dome icon with today's day number on the dome (the dome takes the accent colour when it follows the wallpaper)."""
+def make_tray_icon(day_text: str, rim: str = "#D6BA78") -> QIcon:
+    """Tray icon in the Mawaqit colours: navy tile, gold rim and crescent, today's day number.
+    (The rim takes the accent colour when the accent follows the wallpaper.)"""
     pm = QPixmap(128, 128)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    k = 128 / 120.0
-    p.scale(k, k)
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor("#1E2430"))
-    p.drawRoundedRect(QRectF(0, 0, 120, 120), 26, 26)
-    p.setBrush(QColor("#F2A33A"))
-    p.drawRect(QRectF(59, 22, 2, 16))
-    p.drawEllipse(QRectF(56, 18, 8, 8))
-    p.setBrush(QColor(dome))
-    p.drawPie(QRectF(24, 40, 72, 88), 0, 180 * 16)
-    p.drawRect(QRectF(24, 84, 72, 1))
-    p.setBrush(QColor("#F4F1EA"))
-    p.drawRoundedRect(QRectF(16, 86, 88, 18), 4, 4)
+    p.setBrush(QColor(rim))
+    p.drawRoundedRect(QRectF(0, 0, 128, 128), 28, 28)
+    p.setBrush(QColor("#1A3A52"))
+    p.drawRoundedRect(QRectF(7, 7, 114, 114), 23, 23)
+    # small crescent at the top
+    p.setBrush(QColor("#D6BA78"))
+    p.drawEllipse(QRectF(50, 12, 28, 28))
+    p.setBrush(QColor("#1A3A52"))
+    p.drawEllipse(QRectF(58, 9, 26, 26))
     f = QFont("Vazirmatn")
-    f.setPixelSize(34)
+    f.setPixelSize(64 if len(day_text) <= 2 else 52)
     f.setWeight(QFont.Weight.Bold)
     p.setFont(f)
-    p.setPen(QColor("#F4F1EA"))
-    p.drawText(QRectF(24, 52, 72, 36), int(Qt.AlignmentFlag.AlignCenter), day_text)
+    p.setPen(QColor("#F6EBD0"))
+    p.drawText(QRectF(4, 34, 120, 88), int(Qt.AlignmentFlag.AlignCenter), day_text)
     p.end()
     return QIcon(pm)
 
@@ -80,6 +79,7 @@ class Controller(QObject):
         w.exportRequested.connect(self.open_export)
         w.dateToolsRequested.connect(self.open_date_tools)
         w.quitRequested.connect(self.quit)
+        w.aboutRequested.connect(self.open_about)
         w.wallpaperColorChanged.connect(self._wallpaper_accent_changed)
 
         self.tray = None
@@ -102,6 +102,8 @@ class Controller(QObject):
         app.installNativeEventFilter(self._sysev)
         self.hotkey = GlobalHotkey(app, self.toggle_widget)
         self.hotkey_ok, self.hotkey_msg = self.hotkey.set(self.ss.data.hotkey)
+        if self.ss.data.autostart:
+            self.apply_autostart(True)       # after an update or rename: point "start with Windows" at this exe
 
         self._rem_timer = QTimer(self)
         self._rem_timer.timeout.connect(self.check_reminders)
@@ -110,8 +112,18 @@ class Controller(QObject):
         self._sync_timer.timeout.connect(self._check_sync)
         self._sync_timer.start(15_000)
 
+        # Wi-Fi sync with the phone app (only runs when switched on in Settings)
+        self.phonesync = PhoneSync(self.ss, self.store, parent=self)
+        self.phonesync.notesChanged.connect(self._phone_changed_notes)
+        self.phonesync.apply()
+
         w.show()
         QTimer.singleShot(1500, self.check_reminders)      # also shows reminders missed while the app was closed
+        self._notice_dlg = None
+        self._notice_timer = QTimer(self)
+        self._notice_timer.timeout.connect(self.check_hijri_notices)
+        self._notice_timer.start(3_600_000)
+        QTimer.singleShot(5000, self.check_hijri_notices)
 
     # ---------------------------------------------------------------- data folder / sync
     def _notes_path(self) -> Path:
@@ -132,6 +144,16 @@ class Controller(QObject):
         self.store.backup()
         self.widget.refresh()
 
+    def _phone_changed_notes(self):
+        """A phone sync changed the notes: redraw and look at reminders again (soon, not inside the sync call)."""
+        QTimer.singleShot(0, self._after_phone_sync)
+
+    def _after_phone_sync(self):
+        self.widget.refresh()
+        if self._manager_dlg is not None:
+            self._manager_dlg.reload()
+        QTimer.singleShot(300, self.check_reminders)
+
     def _check_sync(self):
         if self.store.check_external():
             self.widget.refresh()
@@ -150,7 +172,7 @@ class Controller(QObject):
         if not self.tray:
             return
         today = date.today()
-        dome = themes.effective_accent(self.ss.data, True) if themes.accent_from_wallpaper(self.ss.data) else "#2BA7A0"
+        dome = themes.effective_accent(self.ss.data, True) if themes.accent_from_wallpaper(self.ss.data) else "#D6BA78"
         key = (today, self.ss.data.primary_cal, i18n.lang(), dome)
         if key != self._tray_key:
             self._tray_key = key
@@ -184,6 +206,88 @@ class Controller(QObject):
         else:
             self.hotkey.set(self.ss.data.hotkey)    # put the previous shortcut back
         return ok, msg
+
+    # ---------------------------------------------------------------- Islamic-table reminders (offline)
+    def check_hijri_notices(self, today=None):
+        """Show the 'official Islamic table runs out' or the yearly autumn reminder when one is due."""
+        from . import hijri_notice as hn
+        from .dialogs import long_date
+        from .reminder import NoticeDialog
+        if self._notice_dlg is not None:
+            return None
+        today = today or date.today()
+        st = self.ss.data.hijri_notice
+        phase = hn.due_runout(st, today)
+        if phase:
+            end = long_date(hn.table_end(), 0, self.ss.data.primary_cal)[0]
+            if phase == "soon":
+                text = tr(f"تاریخ‌های رسمی قمری داخل برنامه تا {end} است. بعد از آن ممکن است تاریخ قمری یک روز جابه‌جا باشد: "
+                          "آن را دستی تنظیم کنید یا نسخهٔ تازهٔ برنامه را بخواهید.",
+                          f"The built-in official Islamic dates end on {end}. After that, Islamic dates may be off by a "
+                          "day: adjust them by hand or ask for an update.")
+            else:
+                text = tr(f"تاریخ‌های رسمی قمری داخل برنامه در {end} تمام شد. ممکن است تاریخ قمری یک روز جابه‌جا باشد: "
+                          "آن را دستی تنظیم کنید یا نسخهٔ تازهٔ برنامه را بخواهید.",
+                          f"The built-in official Islamic dates ended on {end}. Islamic dates may be off by a day: "
+                          "adjust them by hand or ask for an update.")
+            dlg = NoticeDialog(tr("تاریخ‌های قمری", "Islamic dates"), text,
+                               [("adjust", tr("همین حالا تنظیم کن", "Adjust now")),
+                                ("week", tr("یک هفته بعد یادآوری کن", "Remind me in a week")),
+                                ("year", tr("امسال نه", "Not this year"))])
+
+            def answered(a):
+                hn.runout_answer(st, today, a)
+                self.ss.save()
+                self._notice_dlg = None
+                if a == "adjust":
+                    self.open_hijri_adjust()
+            dlg.answered.connect(answered)
+        elif hn.due_autumn(st, today):
+            text = tr("تقویم رسمی سال آینده معمولاً تا الان منتشر شده است. برای تاریخ‌های قمری تازه، نسخهٔ جدید برنامه را بخواهید.",
+                      "Next year's official calendar is usually out by now. Ask for an app update with the new "
+                      "Islamic dates.")
+            dlg = NoticeDialog(tr("تقویم سال آینده", "Next year's calendar"), text,
+                               [("week", tr("یک هفته بعد یادآوری کن", "Remind me in a week")),
+                                ("done", tr("برای امسال انجام شد", "Done for this year"))])
+
+            def answered(a):
+                hn.autumn_answer(st, today, a)
+                self.ss.save()
+                self._notice_dlg = None
+            dlg.answered.connect(answered)
+        else:
+            return None
+        self._notice_dlg = dlg
+        self._show(dlg)
+        return dlg
+
+    def about_text(self) -> str:
+        from .dialogs import long_date
+        from .hijri_notice import table_end
+        upto = long_date(table_end(), 0, self.ss.data.primary_cal)[0]
+        return tr(f"{APP_NAME_FA} (روزنگار سابق)\nنسخهٔ {__version__}\n\n"
+                  f"تقویم شمسی، میلادی و قمری با یادداشت، یادآوری و اوقات شرعی.\n"
+                  f"تاریخ‌های رسمی قمری تا {upto}.\n\nپوشهٔ اطلاعات: {self.default_dir}",
+                  f"{APP_NAME_EN} (formerly Roznegar)\nVersion {__version__}\n\n"
+                  f"Solar, Gregorian and Islamic calendar with notes, reminders and prayer times.\n"
+                  f"Official Islamic dates up to {upto}.\n\nData folder: {self.default_dir}")
+
+    def open_about(self):
+        box = QMessageBox()
+        box.setWindowTitle(tr(f"دربارهٔ {APP_NAME_FA}", f"About {APP_NAME_EN}"))
+        box.setLayoutDirection(i18n.layout_dir())
+        box.setIconPixmap(QPixmap(str(resource_path("assets/icon.png"))).scaled(
+            96, 96, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+        box.setText(self.about_text())
+        box.exec()
+
+    def open_hijri_adjust(self):
+        """Open Settings at the Islamic date adjustment."""
+        self.open_settings()
+        dlg = self._settings_dlg
+        if dlg is not None and hasattr(dlg, "spin"):
+            dlg.scroll.ensureWidgetVisible(dlg.spin)
+            dlg.spin.setFocus()
 
     # ---------------------------------------------------------------- dialogs
     def _show(self, dlg):
@@ -231,8 +335,14 @@ class Controller(QObject):
         self._show(dlg)
 
     def _jump_month(self, y, m):
-        self.widget.vy, self.widget.vm = y, m
+        self.widget.vy, self.widget.vm = calview.clamp_month(self.widget.cal, y, m)
         self.widget.refresh()
+        self.show_widget()
+
+    def _jump_date(self, d):
+        """'Show on calendar' in the date converter: open that day's month and select the day."""
+        self.widget.sel = d
+        self.widget.jump_to(d)
         self.show_widget()
 
     def open_weekly_review(self):
@@ -257,6 +367,7 @@ class Controller(QObject):
         if self._tools_dlg is not None:
             self._tools_dlg.close()
         dlg = DateToolsDialog(self.ss, tab)
+        dlg.dateChosen.connect(self._jump_date)
         dlg.finished.connect(lambda *_: setattr(self, "_tools_dlg", None))
         self._tools_dlg = dlg
         self._show(dlg)
@@ -348,6 +459,7 @@ class Controller(QObject):
         self.widget._closing = True
         self.ss.save()
         self.hotkey.shutdown()
+        self.phonesync.stop()
         if self.tray:
             self.tray.hide()
         self.app.quit()

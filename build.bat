@@ -1,6 +1,6 @@
 @echo off
 setlocal
-REM Builds dist\Roznegar\Roznegar.exe
+REM Builds dist\Mawaqit\Mawaqit.exe  (the CI also wraps it in the installer Mawaqit-Setup-<version>.exe)
 REM Works offline when the "wheels" folder is present (packages for Windows 64-bit, Python 3.15 / 3.14).
 cd /d "%~dp0"
 
@@ -38,14 +38,14 @@ if exist wheels (
 )
 
 echo [3/3] Building the app...
-pyinstaller --noconfirm --clean --windowed --name Roznegar ^
+pyinstaller --noconfirm --clean --windowed --name Mawaqit ^
   --icon assets\icon.ico ^
   --add-data "fonts;fonts" --add-data "assets;assets" ^
   main.py || goto :error
 
 echo.
-echo Done. Your app is in:  dist\Roznegar\Roznegar.exe
-echo (Copy the whole dist\Roznegar folder wherever you like.)
+echo Done. Your app is in:  dist\Mawaqit\Mawaqit.exe
+echo (Copy the whole dist\Mawaqit folder wherever you like.)
 pause
 exit /b 0
 

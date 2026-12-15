@@ -1,0 +1,106 @@
+name: Windows build and tests
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          allow-prereleases: true
+      - name: Install requirements (same as build.bat, without the optional cryptography package)
+        run: python -m pip install -r requirements.txt
+      - name: Core, sync and merge tests
+        shell: bash
+        env:
+          ROZNEGAR_PURE_GCM: "1"
+        run: |
+          python -X faulthandler tests/test_core.py
+          python -X faulthandler tests/test_phonesync.py
+      - name: Hover open / close with the real mouse on a real Windows desktop
+        env:
+          ROZNEGAR_REAL_MOUSE: "1"
+        run: python tests/test_hover.py
+      - name: Tile mode used in many real ways (clicks, drags, menus, dialogs, touch) must always shrink back
+        run: python -X faulthandler tests/test_tile_real.py
+      - name: Quitting like the real app does, 6 times (must never crash)
+        shell: bash
+        run: |
+          for i in 1 2 3; do python -X faulthandler tests/test_quit.py; python -X faulthandler tests/test_quit.py sync; done
+      - name: UI tests on Windows
+        shell: bash
+        run: |
+          python -X faulthandler tests/test_ui_smoke.py
+          python -X faulthandler tests/test_tile.py
+          python -X faulthandler tests/test_accent.py
+          python -X faulthandler tests/test_speed.py
+          python -X faulthandler tests/test_sync_ui.py
+          python -X faulthandler tests/test_wallpaper.py
+      - name: Build Mawaqit.exe (same command as build.bat)
+        run: >
+          pyinstaller --noconfirm --clean --windowed --name Mawaqit
+          --icon assets\icon.ico --add-data "fonts;fonts" --add-data "assets;assets" main.py
+      - name: Start the built exe and check it keeps running
+        shell: pwsh
+        run: |
+          $env:ROZNEGAR_DATA = "$env:RUNNER_TEMP\rozdata"
+          python tests/exe_sync_check.py prepare $env:ROZNEGAR_DATA
+          $p = Start-Process -FilePath "dist\Mawaqit\Mawaqit.exe" -PassThru
+          Start-Sleep -Seconds 12
+          if ($p.HasExited) { Write-Error "Mawaqit.exe exited with code $($p.ExitCode)"; exit 1 }
+          Write-Host "Mawaqit.exe is running (pid $($p.Id))"
+          python tests/exe_sync_check.py check $env:ROZNEGAR_DATA
+          if ($LASTEXITCODE -ne 0) { Write-Error "phone sync with the exe failed"; exit 1 }
+          if ($p.HasExited) { Write-Error "Mawaqit.exe stopped during the sync"; exit 1 }
+          Stop-Process -Id $p.Id -Force
+      - name: Build the installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $ver = python -c "import app; print(app.__version__)"
+          "MAWAQIT_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /Q "/DAppVersion=$ver" installer\Mawaqit.iss
+          if ($LASTEXITCODE -ne 0) { Write-Error "Inno Setup failed"; exit 1 }
+          Get-Item "dist-installer\Mawaqit-Setup-$ver.exe" | Format-List Name, Length
+      - name: Installer test - fresh install moves the old Roznegar notes, an upgrade keeps them, uninstall keeps them
+        shell: pwsh
+        run: |
+          python tests/installer_check.py "dist-installer\Mawaqit-Setup-$env:MAWAQIT_VERSION.exe"
+          if ($LASTEXITCODE -ne 0) { Write-Error "installer test failed"; exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mawaqit-windows
+          path: dist-installer/*.exe
+      - name: Publish the installer to the ci-output branch (so it can be shared as a file)
+        if: github.event_name == 'workflow_dispatch' || github.ref_name == 'wifi-sync' || github.ref_name == 'main' || startsWith(github.ref_name, 'v1.')
+        shell: bash
+        run: |
+          set -e
+          SRC_BRANCH="${GITHUB_REF_NAME}"
+          SHA="${GITHUB_SHA}"
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "dist-installer/Mawaqit-Setup-${MAWAQIT_VERSION}.exe" "$RUNNER_TEMP/out/"
+          # rebuild kit: start-here + prompt + the Windows source of this exact commit (never stale)
+          git archive --format=zip --prefix=Mawaqit-rebuild-kit/windows/ -o kit.zip HEAD
+          mkdir -p kitdocs/Mawaqit-rebuild-kit
+          cp rebuild/START-HERE.md rebuild/REBUILD-PROMPT.md kitdocs/Mawaqit-rebuild-kit/
+          (cd kitdocs && 7z a -tzip -bd -bso0 ../kit.zip Mawaqit-rebuild-kit)
+          mv kit.zip "$RUNNER_TEMP/out/Mawaqit-rebuild-kit.zip"
+          cd "$RUNNER_TEMP/out"
+          printf 'Mawaqit %s for Windows\nBuilt from %s at %s\nRun: %s/%s/actions/runs/%s\n' "$MAWAQIT_VERSION" "$SRC_BRANCH" "$SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > BUILD-INFO.txt
+          git init -q -b ci-output
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Windows build of $SRC_BRANCH $SHA (all tests passed)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" ci-output:ci-output

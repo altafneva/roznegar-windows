@@ -22,6 +22,27 @@ def others(cal: str):
             "hijri": ("solar", "gregorian")}.get(cal, ("gregorian", "hijri"))
 
 
+# The span the app shows: from 1 Muharram 1 AH (16 July 622 in the Julian calendar of the time,
+# 19 July 622 in today's Gregorian) up to the end of 3600 AD.  Before 1 AH there is no Islamic date.
+MIN_DATE = date(622, 7, 19)
+MAX_DATE = date(3600, 12, 31)
+
+
+def has_date(cal: str, d: date) -> bool:
+    """False for an Islamic date before 1 AH (nothing to show there)."""
+    return cal != "hijri" or d >= MIN_DATE
+
+
+def month_limits(cal: str):
+    """(first, last) viewable (year, month) of calendar cal."""
+    return ymd(cal, MIN_DATE)[:2], ymd(cal, MAX_DATE)[:2]
+
+
+def clamp_month(cal: str, y: int, m: int):
+    lo, hi = month_limits(cal)
+    return min(max((y, m), lo), hi)
+
+
 def ymd(cal: str, d: date, adj: int = 0):
     if cal == "solar":
         return jalali.to_jalali(d)
@@ -49,6 +70,7 @@ def add_months(cal: str, y: int, m: int, delta: int):
 
 
 def first_of_month(cal: str, y: int, m: int, adj: int = 0) -> date:
+    y, m = clamp_month(cal, y, m)
     if cal == "solar":
         return jalali.from_jalali(y, m, 1)
     if cal == "hijri":
@@ -57,6 +79,7 @@ def first_of_month(cal: str, y: int, m: int, adj: int = 0) -> date:
 
 
 def month_days(cal: str, y: int, m: int, adj: int = 0):
+    y, m = clamp_month(cal, y, m)
     first = first_of_month(cal, y, m, adj)
     if cal == "solar":
         n = jalali.month_length(y, m)
@@ -73,6 +96,7 @@ def title(cal: str, y: int, m: int) -> str:
 
 def range_label(cal: str, days, adj: int = 0) -> str:
     """Name of the month(s) of `cal` that the shown days fall in, e.g. 'January – February 2027'."""
+    days = [d for d in days if has_date(cal, d)] or [MIN_DATE]
     a, b = ymd(cal, days[0], adj), ymd(cal, days[-1], adj)
     if (a[0], a[1]) == (b[0], b[1]):
         return f"{month_name(cal, a[1])} {num(cal, a[0])}"

@@ -1,0 +1,111 @@
+{
+ "name": "tick_on_phone_keeps_text_from_pc",
+ "description": "",
+ "a": {
+  "version": 3,
+  "notes": [
+   {
+    "id": "x",
+    "text": "text edited on PC",
+    "greg": "2026-12-07",
+    "rule": {
+     "kind": "none",
+     "n": 1,
+     "end": "never"
+    },
+    "color": "",
+    "highlight": "dot",
+    "items": [
+     "milk",
+     "bread"
+    ],
+    "ticks": {},
+    "done_dates": [],
+    "skipped": [],
+    "dropped": false,
+    "rtime": "",
+    "rstate": {},
+    "created": "2026-11-01T08:00:00.000Z",
+    "updated": "2026-12-05T10:00:00.000Z"
+   }
+  ],
+  "deleted": {}
+ },
+ "b": {
+  "version": 3,
+  "notes": [
+   {
+    "id": "x",
+    "text": "old text",
+    "greg": "2026-12-07",
+    "rule": {
+     "kind": "none",
+     "n": 1,
+     "end": "never"
+    },
+    "color": "",
+    "highlight": "dot",
+    "items": [
+     "milk",
+     "bread"
+    ],
+    "ticks": {
+     "2026-12-07": [
+      0
+     ]
+    },
+    "done_dates": [],
+    "skipped": [],
+    "dropped": false,
+    "rtime": "",
+    "rstate": {},
+    "created": "2026-11-01T08:00:00.000Z",
+    "updated": "2026-12-01T10:00:00.000Z",
+    "day_updated": {
+     "2026-12-07": "2026-12-06T09:00:00.000Z"
+    }
+   }
+  ],
+  "deleted": {}
+ },
+ "last_sync": 0,
+ "make_conflicts": false,
+ "now": 1796644800000,
+ "expected": {
+  "version": 3,
+  "notes": [
+   {
+    "id": "x",
+    "text": "text edited on PC",
+    "greg": "2026-12-07",
+    "rule": {
+     "kind": "none",
+     "n": 1,
+     "end": "never"
+    },
+    "color": "",
+    "highlight": "dot",
+    "items": [
+     "milk",
+     "bread"
+    ],
+    "ticks": {
+     "2026-12-07": [
+      0
+     ]
+    },
+    "done_dates": [],
+    "skipped": [],
+    "dropped": false,
+    "rtime": "",
+    "rstate": {},
+    "created": "2026-11-01T08:00:00.000Z",
+    "updated": "2026-12-05T10:00:00.000Z",
+    "day_updated": {
+     "2026-12-07": "2026-12-06T09:00:00.000Z"
+    }
+   }
+  ],
+  "deleted": {}
+ }
+}

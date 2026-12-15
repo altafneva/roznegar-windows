@@ -18,6 +18,7 @@ from .hijri import hijri_for
 from .i18n import layout_dir, tr
 from .notes import NONE_RULE
 from .themes import THEMES
+from .spinner import Spinner
 from .tools import DateInput
 from .util import fa, sat_index, weekday_full
 
@@ -790,8 +791,10 @@ class SettingsDialog(QDialog):
         self.ss = ctrl.ss
         s = self.ss.data
         _base(self, tr("تنظیمات", "Settings"), 580, 760)
+        self.spinner = Spinner(self)
         outer = QVBoxLayout(self)
         scroll = QScrollArea()
+        self.scroll = scroll
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -1039,6 +1042,11 @@ class SettingsDialog(QDialog):
         self.spin.setValue(s.hijri_adjust)
         self.spin.valueChanged.connect(lambda v: self._set("hijri_adjust", v))
         f3.addRow(tr("تنظیم تاریخ قمری:", "Islamic date adjustment:"), self.spin)
+        from .hijri_notice import table_end
+        self.hijri_upto = QLabel(tr("تاریخ‌های رسمی قمری تا ", "Official Islamic dates up to ")
+                                 + long_date(table_end(), 0, s.primary_cal)[0])
+        self.hijri_upto.setStyleSheet("color: #888;")
+        f3.addRow("", self.hijri_upto)
         hk = QHBoxLayout()
         self.hotkey = QKeySequenceEdit(QKeySequence(s.hotkey))
         self.hotkey.editingFinished.connect(self._hotkey)
@@ -1081,6 +1089,9 @@ class SettingsDialog(QDialog):
             r5.addWidget(b)
         v4.addLayout(r5)
         lay.addWidget(g4)
+
+        # --- phone sync over Wi-Fi
+        self._build_phone_sync(lay)
         lay.addStretch(1)
         self._folder_label()
 
@@ -1090,6 +1101,114 @@ class SettingsDialog(QDialog):
         b.clicked.connect(self.accept)
         row.addWidget(b)
         outer.addLayout(row)
+
+    # --- phone sync
+    def _build_phone_sync(self, lay):
+        sync = getattr(self.ctrl, "phonesync", None)
+        if sync is None:
+            return
+        self.sync = sync
+        g = QGroupBox(tr("همگام‌سازی با گوشی (وای‌فای)", "Phone sync (Wi-Fi)"))
+        v = QVBoxLayout(g)
+        self.cb_sync = QCheckBox(tr("همگام‌سازی یادداشت‌ها با برنامه‌ی گوشی از طریق وای‌فای",
+                                    "Sync notes with the phone app over Wi-Fi"))
+        self.cb_sync.setChecked(bool(self.ss.data.sync_enabled))
+        self.cb_sync.toggled.connect(self._sync_toggled)
+        v.addWidget(self.cb_sync)
+        self.lbl_sync = QLabel()
+        self.lbl_sync.setWordWrap(True)
+        self.lbl_sync.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        v.addWidget(self.lbl_sync)
+        self.phone_list = QVBoxLayout()
+        v.addLayout(self.phone_list)
+        r = QHBoxLayout()
+        self.b_pair = QPushButton(tr("جفت کردن گوشی…", "Pair a phone…"))
+        self.b_pair.clicked.connect(self._pair_phone)
+        r.addWidget(self.b_pair)
+        self.b_fw = QPushButton(tr("اجازه در فایروال ویندوز", "Allow through Windows Firewall"))
+        self.b_fw.clicked.connect(self._firewall)
+        r.addWidget(self.b_fw)
+        r.addStretch(1)
+        v.addLayout(r)
+        hint = QLabel(tr("همه‌چیز فقط در شبکه‌ی وای‌فای خانه می‌ماند و رمزگذاری می‌شود؛ اینترنت لازم نیست. "
+                         "گوشی و رایانه باید به یک وای‌فای وصل باشند.",
+                         "Everything stays on your home Wi-Fi and is encrypted; no internet is needed. "
+                         "The phone and the PC must be on the same Wi-Fi."))
+        hint.setWordWrap(True)
+        hint.setStyleSheet("color: #777;")
+        v.addWidget(hint)
+        lay.addWidget(g)
+        sync.statusChanged.connect(self._sync_status)
+        self.finished.connect(lambda *_: self._disconnect_sync())
+        self._sync_status()
+
+    def _disconnect_sync(self):
+        try:
+            self.sync.statusChanged.disconnect(self._sync_status)
+        except (RuntimeError, TypeError):
+            pass
+
+    def _sync_toggled(self, v):
+        self.ss.data.sync_enabled = bool(v)
+        self.ss.save()
+        self.sync.apply()
+        self._sync_status()
+
+    def _sync_status(self):
+        from .phonesync import PORT, local_ipv4
+        sync = self.sync
+        on = bool(self.ss.data.sync_enabled)
+        self.b_pair.setEnabled(on and sync.running)
+        self.b_fw.setEnabled(on)
+        if not on:
+            text = tr("خاموش", "Off")
+        elif sync.error:
+            text = tr(f"شروع نشد ({sync.error}). شاید برنامه‌ی دیگری از درگاه {fa(PORT)} استفاده می‌کند.",
+                      f"Could not start ({sync.error}). Another program may be using port {PORT}.")
+        else:
+            addrs = [a for a, _ in local_ipv4()]
+            if addrs:
+                text = tr("آماده. نشانی این رایانه: ", "Ready. This PC's address: ") + "  ".join(addrs)
+            else:
+                text = tr("آماده، اما این رایانه به شبکه وصل نیست.", "Ready, but this PC is not connected to a network.")
+        self.lbl_sync.setText(text)
+        while self.phone_list.count():
+            item = self.phone_list.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+        for pid, name, last in sync.phones():
+            row = QWidget()
+            h = QHBoxLayout(row)
+            h.setContentsMargins(0, 0, 0, 0)
+            lab = QLabel(f"📱 {name} — " + _ago(last))
+            h.addWidget(lab, 1)
+            b = QPushButton(tr("حذف", "Remove"))
+            b.clicked.connect(lambda _=False, pid=pid, name=name: self._remove_phone(pid, name))
+            h.addWidget(b)
+            self.phone_list.addWidget(row)
+
+    def _remove_phone(self, pid, name):
+        if QMessageBox.question(self, tr("حذف گوشی", "Remove phone"),
+                                tr(f"«{name}» دیگر همگام نمی‌شود تا دوباره جفت شود. ادامه می‌دهید؟",
+                                   f"“{name}” will stop syncing until it is paired again. Continue?")) \
+                == QMessageBox.StandardButton.Yes:
+            self.sync.remove_phone(pid)
+
+    def _pair_phone(self):
+        dlg = PairDialog(self.sync, self)
+        dlg.exec()
+        self._sync_status()
+
+    def _firewall(self):
+        import sys
+        from . import winapi
+        from .phonesync import PORT
+        prog = sys.executable if getattr(sys, "frozen", False) else ""
+        if not winapi.allow_through_firewall(PORT, prog):
+            QMessageBox.information(self, tr("فایروال", "Firewall"),
+                                    tr("قانون فایروال اضافه نشد (اجازه داده نشد یا ویندوز نیست).",
+                                       "The firewall rule was not added (permission was refused, or this is not Windows)."))
 
     # --- plumbing
     def _city_changed(self, idx):
@@ -1102,12 +1221,16 @@ class SettingsDialog(QDialog):
         d.prayer_custom_name = self.pname.text().strip()
         d.prayer_lat, d.prayer_lng, d.prayer_tz = self.plat.value(), self.plng.value(), self.ptz.value()
         self.ss.save()
-        self.changed.emit()
+        self._emit()
 
     def _set(self, name, value):
         setattr(self.ss.data, name, value)
         self.ss.save()
-        self.changed.emit()
+        self._emit()
+
+    def _emit(self):
+        """Tell the widget a setting changed. Re-drawing can take a moment, so a spinner shows the click registered."""
+        self.spinner.busy(self.changed.emit)
 
     def _accent_follow(self, v):
         self.b_accent.setEnabled(not v)
@@ -1195,4 +1318,96 @@ class SettingsDialog(QDialog):
             return
         QMessageBox.information(self, tr("وارد کردن", "Import"),
                                 tr(f"{fa(n)} یادداشت اضافه شد.", f"{n} note(s) added."))
-        self.changed.emit()
+        self._emit()
+
+
+def _ago(ms: int) -> str:
+    """'never synced' / 'synced 5 min ago' / 'synced 7 Dec 14:05'."""
+    if not ms:
+        return tr("هنوز همگام نشده", "not synced yet")
+    import time as _t
+    from datetime import datetime as _dt
+    sec = max(0, int(_t.time() - ms / 1000))
+    if sec < 60:
+        return tr("همین الان همگام شد", "synced just now")
+    if sec < 3600:
+        m = sec // 60
+        return tr(f"{fa(m)} دقیقه پیش همگام شد", f"synced {m} min ago")
+    if sec < 86400:
+        h = sec // 3600
+        return tr(f"{fa(h)} ساعت پیش همگام شد", f"synced {h} h ago")
+    t = _dt.fromtimestamp(ms / 1000)
+    return tr("آخرین همگام‌سازی ", "last synced ") + fa(t.strftime("%Y-%m-%d %H:%M"))
+
+
+class PairDialog(QDialog):
+    """Shows a 4-digit code that the phone app asks for. Closes by itself when the phone is paired."""
+
+    def __init__(self, sync, parent=None):
+        super().__init__(parent)
+        from PySide6.QtCore import QTimer
+        from .phonesync import PORT, local_ipv4
+        self.sync = sync
+        _base(self, tr("جفت کردن گوشی", "Pair a phone"), 420, 360)
+        v = QVBoxLayout(self)
+        intro = QLabel(tr("در برنامه‌ی مواقیت (روزنگار) گوشی، «جفت کردن با رایانه» را بزنید، این رایانه را انتخاب کنید و این کد را وارد کنید:",
+                          "In Mawaqit (Roznegar) on the phone, tap “Pair with PC”, choose this PC and enter this code:"))
+        intro.setWordWrap(True)
+        v.addWidget(intro)
+        code = sync.open_pairing()
+        self.code = QLabel(fa(" ".join(code)))
+        f = self.code.font()
+        f.setPixelSize(54)
+        f.setBold(True)
+        self.code.setFont(f)
+        self.code.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.code.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        v.addWidget(self.code)
+        addrs = [a for a, _ in local_ipv4()]
+        info = QLabel(tr("نام رایانه: ", "PC name: ") + sync.name + "\n" +
+                      tr("اگر گوشی رایانه را پیدا نکرد، این نشانی را وارد کنید: ", "If the phone does not find the PC, type: ") +
+                      ("  ".join(f"{a}" for a in addrs) if addrs else "—"))
+        info.setWordWrap(True)
+        info.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        v.addWidget(info)
+        self.left = QLabel()
+        self.left.setStyleSheet("color: #777;")
+        v.addWidget(self.left)
+        v.addStretch(1)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        b = QPushButton(tr("بستن", "Close"))
+        b.clicked.connect(self.reject)
+        row.addWidget(b)
+        v.addLayout(row)
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+        self._timer.start(1000)
+        sync.paired.connect(self._paired)
+        self._tick()
+
+    def _tick(self):
+        s = self.sync.pairing_seconds_left()
+        if s <= 0:
+            self._timer.stop()
+            self.left.setText(tr("زمان کد تمام شد. پنجره را ببندید و دوباره امتحان کنید.",
+                                 "The code has expired. Close this window and try again."))
+            self.code.setEnabled(False)
+            return
+        self.left.setText(tr(f"کد تا {fa(s // 60)}:{fa(f'{s % 60:02d}')} دیگر معتبر است.",
+                             f"The code works for {s // 60}:{s % 60:02d} more."))
+
+    def _paired(self, name):
+        self._timer.stop()
+        QMessageBox.information(self, tr("جفت شد", "Paired"),
+                                tr(f"«{name}» جفت شد و از این پس همگام می‌شود.", f"“{name}” is paired and will now sync."))
+        self.accept()
+
+    def done(self, r):
+        try:
+            self.sync.paired.disconnect(self._paired)
+        except (RuntimeError, TypeError):
+            pass
+        self._timer.stop()
+        self.sync.close_pairing()
+        super().done(r)

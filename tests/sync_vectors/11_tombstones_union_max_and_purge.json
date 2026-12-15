@@ -1,0 +1,31 @@
+{
+ "name": "tombstones_union_max_and_purge",
+ "description": "",
+ "a": {
+  "version": 3,
+  "notes": [],
+  "deleted": {
+   "x": "2026-12-02T10:00:00.000Z",
+   "old": "2026-01-01T00:00:00.000Z"
+  }
+ },
+ "b": {
+  "version": 3,
+  "notes": [],
+  "deleted": {
+   "x": "2026-12-03T10:00:00.000Z",
+   "y": "2026-12-04T10:00:00.000Z"
+  }
+ },
+ "last_sync": 0,
+ "make_conflicts": false,
+ "now": 1796644800000,
+ "expected": {
+  "version": 3,
+  "notes": [],
+  "deleted": {
+   "x": "2026-12-03T10:00:00.000Z",
+   "y": "2026-12-04T10:00:00.000Z"
+  }
+ }
+}

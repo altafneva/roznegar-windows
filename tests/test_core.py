@@ -21,6 +21,93 @@ OFFICIAL_1405 = {
     (10, 2), (10, 16), (11, 4), (11, 22), (12, 9), (12, 19), (12, 20), (12, 29),
 }
 
+# Official holidays of Iranian year 1406 (month, day), from the official calendar published in autumn 2026.
+OFFICIAL_1406 = {
+    (1, 1), (1, 2), (1, 3), (1, 4), (1, 12), (1, 13), (1, 14),
+    (2, 27), (3, 4), (3, 14), (3, 15), (3, 24), (3, 25),
+    (5, 3), (5, 11), (5, 12), (5, 20), (5, 29), (8, 11), (9, 21),
+    (10, 5), (10, 23), (11, 22), (11, 28), (12, 8), (12, 9), (12, 29),
+}
+
+
+class HijriNoticeTests(unittest.TestCase):
+    def test_runout_phases_and_answers(self):
+        from app import hijri_notice as hn
+        end = hn.table_end()
+        st = {}
+        self.assertIsNone(hn.due_runout(st, end - timedelta(days=31)))
+        soon = end - timedelta(days=30)
+        self.assertEqual(hn.due_runout(st, soon), "soon")
+        hn.runout_answer(st, soon, "week")
+        self.assertIsNone(hn.due_runout(st, soon + timedelta(days=6)))
+        self.assertEqual(hn.due_runout(st, soon + timedelta(days=7)), "soon")
+        hn.runout_answer(st, soon + timedelta(days=7), "close")
+        self.assertIsNone(hn.due_runout(st, soon + timedelta(days=8)))
+        self.assertEqual(hn.due_runout(st, end + timedelta(days=1)), "ended")    # shown again once it has ended
+        hn.runout_answer(st, end + timedelta(days=1), "year")
+        self.assertIsNone(hn.due_runout(st, end + timedelta(days=2)))
+        nxt = jalali.from_jalali(jalali.to_jalali(end)[0] + 1, 1, 1)
+        self.assertEqual(hn.due_runout(st, nxt), "ended")                         # 'not this year' ends with the year
+
+    def test_autumn(self):
+        from app import hijri_notice as hn
+        st = {}
+        # the table covers 1406 (to March 2028): in autumn 1405 next year is covered, no reminder
+        self.assertFalse(hn.due_autumn(st, jalali.from_jalali(1405, 8, 1)))
+        # autumn 1406: 1407 is not covered yet
+        self.assertFalse(hn.due_autumn(st, jalali.from_jalali(1406, 7, 30)))
+        a = jalali.from_jalali(1406, 8, 1)
+        self.assertTrue(hn.due_autumn(st, a))
+        hn.autumn_answer(st, a, "week")
+        self.assertFalse(hn.due_autumn(st, a + timedelta(days=6)))
+        self.assertTrue(hn.due_autumn(st, a + timedelta(days=7)))
+        hn.autumn_answer(st, a + timedelta(days=7), "done")
+        self.assertFalse(hn.due_autumn(st, a + timedelta(days=30)))
+        self.assertTrue(hn.due_autumn(st, jalali.from_jalali(1407, 8, 1)))
+
+
+class RenameTests(unittest.TestCase):
+    def test_data_moves_from_roznegar(self):
+        import os
+        from app import util
+        home = Path(tempfile.mkdtemp())
+        old_env = {k: os.environ.pop(k, None) for k in ("MAWAQIT_DATA", "ROZNEGAR_DATA", "IRACAL_DATA")}
+        old_home, old_app = os.environ.get("HOME"), os.environ.get("APPDATA")
+        try:
+            os.environ["HOME"] = os.environ["APPDATA"] = str(home)
+            old = home / ("Roznegar" if os.name == "nt" else ".roznegar")
+            old.mkdir()
+            (old / "notes.json").write_text('{"version": 3, "notes": []}', encoding="utf-8")
+            (old / "settings.json").write_text('{"theme": "rose_glass"}', encoding="utf-8")
+            (old / "app.lock").write_text("x")
+            d = util.data_dir()
+            self.assertEqual(d.name, "Mawaqit" if os.name == "nt" else ".mawaqit")
+            self.assertTrue((d / "notes.json").exists() and (d / "settings.json").exists())
+            self.assertFalse((d / "app.lock").exists())
+            self.assertTrue((old / "notes.json").exists())           # the old folder stays as a backup
+            (d / "settings.json").write_text('{"theme": "mawaqit"}', encoding="utf-8")
+            util.data_dir()                                          # second start: nothing copied again
+            self.assertIn("mawaqit", (d / "settings.json").read_text(encoding="utf-8"))
+        finally:
+            for k, v in old_env.items():
+                if v is not None:
+                    os.environ[k] = v
+            for k, v in (("HOME", old_home), ("APPDATA", old_app)):
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+    def test_version_and_names(self):
+        import app
+        from app import winapi
+        self.assertEqual(app.__version__, "1.2.0")
+        self.assertEqual((app.APP_NAME_EN, app.APP_NAME_FA), ("Mawaqit", "مواقیت"))
+        cmd = winapi.firewall_commands(47331, r"C:\\Apps\\Mawaqit\\Mawaqit.exe")
+        self.assertIn('delete rule name="Roznegar phone sync"', cmd)
+        self.assertIn('name="Mawaqit phone sync"', cmd)
+        self.assertIn("Mawaqit.exe", cmd)
+
 
 class JalaliTests(unittest.TestCase):
     def test_known_dates(self):
@@ -62,9 +149,10 @@ class HijriTests(unittest.TestCase):
         self.assertEqual(hijri.hijri_for(date(2027, 3, 20)), (1448, 10, 11))
 
     def test_continuous_and_valid(self):
-        d = date(2026, 3, 21)
+        # from 400 AH to far ahead, across both ends of the official table: no day repeated or skipped
+        d = date(1009, 8, 1)
         prev = hijri.hijri_for(d)
-        for _ in range(0, 700):
+        while d < date(2300, 1, 1):
             d += timedelta(days=1)
             cur = hijri.hijri_for(d)
             self.assertTrue(1 <= cur[2] <= 30, (d, cur))
@@ -73,6 +161,38 @@ class HijriTests(unittest.TestCase):
             else:
                 self.assertEqual((cur[0], cur[1], cur[2]), (prev[0], prev[1], prev[2] + 1), (d, prev, cur))
             prev = cur
+
+    def test_end_of_1404(self):
+        # 1 Shawwal 1447 used to appear on both 20 and 21 March 2026
+        self.assertEqual(hijri.hijri_for(date(2026, 1, 20)), (1447, 8, 1))
+        self.assertEqual(hijri.hijri_for(date(2026, 2, 19)), (1447, 9, 1))
+        self.assertEqual(hijri.hijri_for(date(2026, 3, 20)), (1447, 9, 30))
+        self.assertEqual(hijri.hijri_for(date(2026, 3, 21)), (1447, 10, 1))
+
+    def test_old_years(self):
+        self.assertEqual(hijri.hijri_for(date(1009, 8, 31)), (400, 1, 1))
+        self.assertEqual(hijri.hijri_to_date(400, 1, 1), date(1009, 8, 31))
+        for y in (1, 400, 1000, 1400, 2000, 3000):
+            for m in range(1, 13):
+                g = hijri.hijri_to_date(y, m, 1)
+                self.assertIsNotNone(g, (y, m))
+                self.assertEqual(hijri.hijri_for(g), (y, m, 1))
+
+    def test_app_span_from_1ah(self):
+        self.assertEqual(hijri.hijri_for(calview.MIN_DATE), (1, 1, 1))
+        self.assertEqual(calview.month_limits("hijri"), ((1, 1), (3070, 11)))
+        self.assertEqual(calview.month_limits("gregorian"), ((622, 7), (3600, 12)))
+        self.assertEqual(calview.month_limits("solar"), ((1, 4), (2979, 10)))
+        for cal in calview.CALS:
+            lo, hi = calview.month_limits(cal)
+            self.assertEqual(calview.clamp_month(cal, lo[0] - 5, 1), lo)
+            self.assertEqual(calview.clamp_month(cal, hi[0] + 5, 1), hi)
+            for adj in range(-2, 3):
+                self.assertTrue(calview.month_days(cal, *lo, adj))
+                self.assertTrue(calview.month_days(cal, *hi, adj))
+        self.assertEqual(calview.month_days("hijri", 1, 1)[0], date(622, 7, 19))
+        self.assertFalse(calview.has_date("hijri", date(622, 7, 18)))
+        self.assertEqual(holidays.holidays_for(date(622, 7, 7)), [])   # would be 18 Dhu al-Hijja 0 (Ghadir)
 
     def test_adjust(self):
         self.assertEqual(hijri.hijri_for(date(2026, 11, 7), 1)[2], 28)
@@ -90,6 +210,25 @@ class HolidayTests(unittest.TestCase):
             d += timedelta(days=1)
         self.assertEqual(found - OFFICIAL_1405, set(), "extra holidays")
         self.assertEqual(OFFICIAL_1405 - found, set(), "missing holidays")
+
+    def test_1406_matches_official_list(self):
+        found = set()
+        d = date(2027, 3, 21)
+        while d <= date(2028, 3, 19):
+            if holidays.holidays_for(d):
+                _y, m, dd = jalali.to_jalali(d)
+                found.add((m, dd))
+            d += timedelta(days=1)
+        self.assertEqual(found - OFFICIAL_1406, set(), "extra holidays")
+        self.assertEqual(OFFICIAL_1406 - found, set(), "missing holidays")
+
+    def test_1406_month_starts(self):
+        self.assertEqual(hijri.hijri_for(date(2027, 3, 21)), (1448, 10, 12))     # 1 Farvardin 1406
+        self.assertEqual(hijri.hijri_for(date(2027, 6, 6)), (1449, 1, 1))        # 16 Khordad: new year 1449
+        self.assertEqual(hijri.hijri_for(date(2027, 10, 1)), (1449, 4, 30))      # 9 Mehr = 30 Rabi II
+        self.assertEqual(hijri.hijri_for(date(2027, 10, 2)), (1449, 5, 1))
+        self.assertEqual(hijri.hijri_for(date(2028, 3, 19)), (1449, 10, 22))     # 29 Esfand 1406
+        self.assertEqual(hijri.TABLE_LAST, date(2028, 3, 26))
 
     def test_aban_22(self):
         self.assertEqual(holidays.holidays_for(date(2026, 11, 13)), ["شهادت حضرت فاطمه زهرا (س)"])
@@ -565,7 +704,11 @@ class TestReminderDateAndThemes(unittest.TestCase):
     def test_themes_and_corner_setting(self):
         from app.settings import SettingsStore
         from app.themes import THEMES
-        self.assertEqual(len(THEMES), 18)
+        self.assertEqual(len(THEMES), 19)
+        # Settings order: default (logo colours), the 2 wallpaper themes, light glass, dark glass, then the rest
+        self.assertEqual(list(THEMES)[:5], ["mawaqit", "wall_glass", "wall_solid", "light_glass", "dark_glass"])
+        from app.settings import Settings
+        self.assertEqual(Settings().theme, "mawaqit")
         for t in THEMES.values():
             self.assertTrue(len(t.base) == 3 and len(t.text) == 4 and t.label and t.label_en)
         pth = Path(tempfile.mkdtemp()) / "s.json"
@@ -598,7 +741,7 @@ class TestWallpaperTheme(unittest.TestCase):
         self.assertFalse(themes.wallpaper_theme("wall_solid", (250, 240, 200), "auto").dark)
         themes.set_wallpaper_color((r, g, b))
         self.assertEqual(themes.resolve("wall_solid", "auto").base, auto.base)
-        self.assertEqual(themes.resolve("nope").key, "dark_glass")
+        self.assertEqual(themes.resolve("nope").key, "mawaqit")
         themes.set_wallpaper_color(None)
         self.assertTrue(themes.resolve("wall_glass").dark)          # no wallpaper: a calm default
 

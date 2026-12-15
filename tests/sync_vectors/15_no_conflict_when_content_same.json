@@ -1,0 +1,89 @@
+{
+ "name": "no_conflict_when_content_same",
+ "description": "",
+ "a": {
+  "version": 3,
+  "notes": [
+   {
+    "id": "x",
+    "text": "same",
+    "greg": "2026-12-07",
+    "rule": {
+     "kind": "none",
+     "n": 1,
+     "end": "never"
+    },
+    "color": "#f00",
+    "highlight": "dot",
+    "items": [],
+    "ticks": {},
+    "done_dates": [],
+    "skipped": [],
+    "dropped": false,
+    "rtime": "",
+    "rstate": {},
+    "created": "2026-11-01T08:00:00.000Z",
+    "updated": "2026-12-05T10:00:00.000Z"
+   }
+  ],
+  "deleted": {}
+ },
+ "b": {
+  "version": 3,
+  "notes": [
+   {
+    "id": "x",
+    "text": "same",
+    "greg": "2026-12-07",
+    "rule": {
+     "kind": "none",
+     "n": 1,
+     "end": "never"
+    },
+    "color": "",
+    "highlight": "dot",
+    "items": [],
+    "ticks": {},
+    "done_dates": [],
+    "skipped": [],
+    "dropped": false,
+    "rtime": "",
+    "rstate": {},
+    "created": "2026-11-01T08:00:00.000Z",
+    "updated": "2026-12-05T09:00:00.000Z"
+   }
+  ],
+  "deleted": {}
+ },
+ "last_sync": 1796342400000,
+ "make_conflicts": true,
+ "now": 1796644800000,
+ "expected": {
+  "version": 3,
+  "notes": [
+   {
+    "id": "x",
+    "text": "same",
+    "greg": "2026-12-07",
+    "rule": {
+     "kind": "none",
+     "n": 1,
+     "end": "never"
+    },
+    "color": "#f00",
+    "highlight": "dot",
+    "items": [],
+    "ticks": {},
+    "done_dates": [],
+    "skipped": [],
+    "dropped": false,
+    "rtime": "",
+    "rstate": {},
+    "created": "2026-11-01T08:00:00.000Z",
+    "updated": "2026-12-05T10:00:00.000Z",
+    "day_updated": {}
+   }
+  ],
+  "deleted": {}
+ }
+}

@@ -1,0 +1,71 @@
+{
+ "name": "edit_after_delete_keeps",
+ "description": "",
+ "a": {
+  "version": 3,
+  "notes": [
+   {
+    "id": "x",
+    "text": "t",
+    "greg": "2026-12-07",
+    "rule": {
+     "kind": "none",
+     "n": 1,
+     "end": "never"
+    },
+    "color": "",
+    "highlight": "dot",
+    "items": [],
+    "ticks": {},
+    "done_dates": [],
+    "skipped": [],
+    "dropped": false,
+    "rtime": "",
+    "rstate": {},
+    "created": "2026-11-01T08:00:00.000Z",
+    "updated": "2026-12-03T10:00:00.000Z"
+   }
+  ],
+  "deleted": {}
+ },
+ "b": {
+  "version": 3,
+  "notes": [],
+  "deleted": {
+   "x": "2026-12-02T10:00:00.000Z"
+  }
+ },
+ "last_sync": 0,
+ "make_conflicts": false,
+ "now": 1796644800000,
+ "expected": {
+  "version": 3,
+  "notes": [
+   {
+    "id": "x",
+    "text": "t",
+    "greg": "2026-12-07",
+    "rule": {
+     "kind": "none",
+     "n": 1,
+     "end": "never"
+    },
+    "color": "",
+    "highlight": "dot",
+    "items": [],
+    "ticks": {},
+    "done_dates": [],
+    "skipped": [],
+    "dropped": false,
+    "rtime": "",
+    "rstate": {},
+    "created": "2026-11-01T08:00:00.000Z",
+    "updated": "2026-12-03T10:00:00.000Z",
+    "day_updated": {}
+   }
+  ],
+  "deleted": {
+   "x": "2026-12-02T10:00:00.000Z"
+  }
+ }
+}
