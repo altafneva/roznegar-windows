@@ -68,7 +68,7 @@ def build_ics(store, adj: int, start: date, end: date, with_holidays: bool = Fal
     L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Mawaqit//Calendar//EN", "CALSCALE:GREGORIAN",
          "X-WR-CALNAME:Mawaqit"]
     for d, n, done in occurrences(store, adj, start, end):
-        L += ["BEGIN:VEVENT", f"UID:{n.id}-{d.isoformat()}@roznegar", f"DTSTAMP:{stamp}"]
+        L += ["BEGIN:VEVENT", f"UID:{n.id}-{d.isoformat()}@mawaqit", f"DTSTAMP:{stamp}"]
         if n.rtime:
             hh, mm = (int(x) for x in n.rtime.split(":"))
             s = datetime(d.year, d.month, d.day, hh, mm)
@@ -89,7 +89,7 @@ def build_ics(store, adj: int, start: date, end: date, with_holidays: bool = Fal
         d = start
         while d <= end:
             for i, name in enumerate(holidays.holidays_for(d, adj)):
-                L += ["BEGIN:VEVENT", f"UID:holiday-{d.isoformat()}-{i}@roznegar", f"DTSTAMP:{stamp}",
+                L += ["BEGIN:VEVENT", f"UID:holiday-{d.isoformat()}-{i}@mawaqit", f"DTSTAMP:{stamp}",
                       f"DTSTART;VALUE=DATE:{d:%Y%m%d}", f"DTEND;VALUE=DATE:{d + timedelta(days=1):%Y%m%d}",
                       "SUMMARY:" + _esc(name), "TRANSP:TRANSPARENT", "END:VEVENT"]
             d += timedelta(days=1)

@@ -27,7 +27,7 @@ from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 from .aesgcm import AESGCM, InvalidTag
 from .syncmerge import merge
 
-MAGIC = "ROZNEGAR-SYNC-1"
+MAGIC = "MAWAQIT-SYNC-1"
 PROTO = 1
 PORT = 47331
 BEACON_PORT = 47332
@@ -229,10 +229,10 @@ class PhoneSync(QObject):
         self._srv = srv
         self._stop.clear()
         self._srv_thread = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 1.0},
-                                            name="roznegar-sync", daemon=True)
+                                            name="mawaqit-sync", daemon=True)
         self._srv_thread.start()
         if self.beacon_on:
-            self._beacon_thread = threading.Thread(target=self._beacon_loop, name="roznegar-beacon", daemon=True)
+            self._beacon_thread = threading.Thread(target=self._beacon_loop, name="mawaqit-beacon", daemon=True)
             self._beacon_thread.start()
         self.statusChanged.emit()
         return True

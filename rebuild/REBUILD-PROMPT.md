@@ -17,7 +17,7 @@ How to use with a free AI (small context):
 
 You are a senior developer. Build "Mawaqit" (مواقیت; formerly "Roznegar"), a three-calendar app: Solar Hijri (Jalali, main by default), Gregorian, Islamic (Hijri lunar), with official Iranian holidays, per-day notes, reminders, and Wi-Fi sync between:
 - **Windows desktop widget**: Python 3.14+, PySide6, packaged with PyInstaller (`build.bat` → `dist\Mawaqit\Mawaqit.exe`, installer `installer\Mawaqit.iss` (Inno Setup) → `Mawaqit-Setup-<version>.exe`). Folder: `main.py`, `app\*.py`, `fonts\` (Vazirmatn Regular/Medium/SemiBold/Bold, OFL), `assets\` (icon.ico/png), `tests\`.
-- **Android app**: Kotlin + Jetpack Compose (Material3), package `ir.roznegar` (kept so updates install over Roznegar; app name Mawaqit / مواقیت), minSdk 26, target/compile 34, Java 17, WorkManager, font Vazirmatn. Pure logic in `ir.roznegar.core`, UI in `ir.roznegar.app`.
+- **Android app**: Kotlin + Jetpack Compose (Material3), package `ir.mawaqit` (new app id from 1.2; app name Mawaqit / مواقیت), minSdk 26, target/compile 34, Java 17, WorkManager, font Vazirmatn. Pure logic in `ir.mawaqit.core`, UI in `ir.mawaqit.app`.
 Rules: UI bilingual Persian (`fa`, RTL, Persian digits ۰-۹) / English (`en`, LTR, Latin digits); `tr(fa, en)` helper everywhere. Gregorian numbers always Latin digits. Font Vazirmatn everywhere. Data stays local; no internet, no accounts. Robust: bad/unknown data must never crash; keep unknown JSON keys.
 Data folder (Windows): `%APPDATA%\Mawaqit\` (copied once from `%APPDATA%\Roznegar\` if that exists) → `settings.json`, `notes.json`, `backups\` (daily, keep 10), `sync-backups\` (keep 20), `app.lock` (single instance via QLockFile; second start shows "already running").
 
@@ -131,8 +131,8 @@ Dialog theme `ui_theme` light (default)/dark/system (live). Rounded group cards 
 ---------------------------------------------------------------------------
 ## PART 3 — Wi-Fi sync (PC = server `app/phonesync.py`, phone = client)
 
-Network: HTTP/1.1 on port **47331** (all IPv4 interfaces), answer only private ranges (10/8, 172.16/12, 192.168/16, 169.254/16) + 127.0.0.1. UDP beacon every 2 s to 255.255.255.255:**47332** and each subnet's .255: `ROZNEGAR-SYNC-1|47331|<pc name>|<pc_id>` (pc_id = 16 random hex, saved). JSON UTF-8; errors `{"error":code}`. Use 403 (never 401) for auth errors.
-- `GET /hello` → `{"app":"ROZNEGAR-SYNC-1","proto":1,"name","pc_id","time":<PC epoch ms>,"pairing":bool}`.
+Network: HTTP/1.1 on port **47331** (all IPv4 interfaces), answer only private ranges (10/8, 172.16/12, 192.168/16, 169.254/16) + 127.0.0.1. UDP beacon every 2 s to 255.255.255.255:**47332** and each subnet's .255: `MAWAQIT-SYNC-1|47331|<pc name>|<pc_id>` (pc_id = 16 random hex, saved). JSON UTF-8; errors `{"error":code}`. Use 403 (never 401) for auth errors.
+- `GET /hello` → `{"app":"MAWAQIT-SYNC-1","proto":1,"name","pc_id","time":<PC epoch ms>,"pairing":bool}`.
 - `POST /pair` `{"code","phone_id","phone_name"}` → 200 `{"key":<base64 32 random bytes>,"pc_id","name"}`; 403 `{"error":"wrong_code","left":n}`; 409 `not_pairing`. Code = 4 random digits per Pair window; window closes on success, after 5 wrong codes, or 3 min. Re-pairing same phone replaces its key. Store per phone: id, name, key, last.
 - `POST /sync`, headers `X-Phone`, `X-Time` (phone's estimate of PC clock). Body `{"n":b64 12-byte nonce,"c":b64 AES-256-GCM ciphertext||16-byte tag}`, AAD `req|<phone_id>|<X-Time>`. Plaintext `{"notes":{whole notes.json},"last_sync":ms,"phone_name"}`.
   Server: unknown phone → 403 unknown_phone; |X-Time−now|>120000 → 409 `{"error":"clock","time"}` (phone re-reads /hello, retries once); decrypt fail → 403 bad_key; save safety copy (keep 20); `merged = merge(pc, phone, last_sync, make_conflicts=True)`; save, redraw, reschedule reminders; reply envelope (new nonce, AAD `resp|<phone_id>|<X-Time>`) with `{"notes":merged,"time":now,"summary":{"added","changed","deleted","conflicts"}}`.
@@ -143,7 +143,7 @@ Windows UI (Settings > Phone sync): "Sync notes with the phone app over Wi-Fi" c
 ---------------------------------------------------------------------------
 ## PART 4 — Android app (Kotlin, Compose)
 
-Core (`ir.roznegar.core`): Jalali, Hijri, Holidays, CalView, Repeat, Notes (store + edit rules of 1.5), Merge, Json (org.json, keep unknown keys), SyncClient (HttpURLConnection, `Cipher("AES/GCM/NoPadding")` 128-bit tag), Strings (`L.fa`, `L.tr`, `L.digits`). Must give identical results to Part 1.
+Core (`ir.mawaqit.core`): Jalali, Hijri, Holidays, CalView, Repeat, Notes (store + edit rules of 1.5), Merge, Json (org.json, keep unknown keys), SyncClient (HttpURLConnection, `Cipher("AES/GCM/NoPadding")` 128-bit tag), Strings (`L.fa`, `L.tr`, `L.digits`). Must give identical results to Part 1.
 Look: Material3; primary Teal `#2BA7A0`, secondary Amber `#F2A33A`, red days `#E5484D`; light background `#F4F1EA`, surface white; dark scheme follows system; RTL when fa. Note colour palette: default, #E5484D, #F2A33A, #46B96B, #2BA7A0, #4C8DF6 (default note colour), #8E6BE8, #E26BA7.
 Screens:
 - **Main**: top bar "Roznegar" + sync chip (status; tap = sync now / set up); today card (selected day, three dates, relative days, holiday); month grid with arrows (same marking rules as Windows: full border/tint, up to 3 dots, past faded, Friday/holiday red, today ring); filter chips **Month** / **Upcoming** (next 30 days, countdowns, "turns N"); FAB + (teal). Tap day = select, double-tap = new note. Pull-down = sync.
@@ -154,7 +154,7 @@ Screens:
 - **Reminders**: exact alarms (AlarmManager), notification actions Done / Snooze 30 min / Dismiss; reschedule on boot, update, time/zone/date change. Fire from the phone's own copy.
 - **Home-screen widget** 4×4 resizable: background `#D91E2430` radius 22dp, header ‹ title › (white, 18sp bold), grid drawn as bitmap (red `#FF6B6B`, dim `#AAB4C3`, today/accent `#F2A33A`, note dots). Arrows change month, title → this month, grid tap opens app; refresh hourly and on change.
 - Permissions: POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, USE_EXACT_ALARM (+SCHEDULE_EXACT_ALARM ≤32), INTERNET, ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE, CHANGE_WIFI_MULTICAST_STATE.
-- Sign every build with one fixed keystore so updates install over each other.
+- Sign every build with one fixed keystore (`app/mawaqit.jks`) so updates install over each other.
 
 ---------------------------------------------------------------------------
 ## PART 5 — Acceptance tests (give to the AI after the code exists)
@@ -185,4 +185,5 @@ Optional later (to-do, not built yet): in Windows Settings, when a click on a se
 - Prayer times (`core/Prayer.kt`, same as `prayer.py`): 100 cities (incl. ~50 Indian) with search, custom lat/lng/UTC offset, or **My location (GPS)** — LocationManager, offline, refreshed when the app opens; methods Tehran, Qom (Leva), MWL, Karachi, ISNA, Umm al-Qura, Egypt; Hanafi Asr; choose shown times; adhan notifications per prayer (one exact alarm for the next).
 - Appearance: the 13 themes (see Theme.kt), Light/Dark/Follow system, accent colour (picker or from wallpaper on Android 12+), default note colour, show/hide each small calendar, mark-days master switch, mark-today switch.
 - Widgets: Month calendar (theme, opacity, corner radius, small calendars switchable); Clock + prayer times (Baad-e Saba style: date line — tap cycles Solar → Islamic → Gregorian per widget —, TextClock, countdown Chronometer + progress bar to the next prayer, row of times with the next highlighted, today's occasion); slim prayer-times bar. Settings: widget theme, opacity, corner roundness, text size.
-**Release.** One Windows installer `Mawaqit-Setup-1.2.0.exe` and one APK `Mawaqit-1.2.0.apk` (signed with `app/roznegar-debug.jks`), plus English and Persian how-to guides. CI of each repo publishes its build and a source zip to the `ci-output` branch.
+**Internal ids (1.2, fresh start).** Android applicationId and Kotlin package `ir.mawaqit` (a new app beside the old Roznegar; notes come over by pairing with the PC), keystore `app/mawaqit.jks` alias `mawaqit`, prefs file `mawaqit`; Wi-Fi sync magic word `MAWAQIT-SYNC-1` (old Roznegar phones/PCs do not pair with Mawaqit); .ics UIDs `…@mawaqit`.
+**Release.** One Windows installer `Mawaqit-Setup-1.2.0.exe` and one APK `Mawaqit-1.2.0.apk` (signed with `app/mawaqit.jks`), plus English and Persian how-to guides. CI of each repo publishes its build and a source zip to the `ci-output` branch.

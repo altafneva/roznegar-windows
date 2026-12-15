@@ -148,7 +148,7 @@ class ServerEndToEnd(unittest.TestCase):
     def test_all(self):
         st, hello = http("GET", self.base + "/hello")
         self.assertEqual(st, 200)
-        self.assertEqual(hello["app"], "ROZNEGAR-SYNC-1")
+        self.assertEqual(hello["app"], "MAWAQIT-SYNC-1")
         self.assertTrue(hello["pairing"])
 
         ph = Phone(self.base)

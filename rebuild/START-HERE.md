@@ -11,8 +11,8 @@ This zip holds the complete, finished source of both apps, so nothing has to be 
 (it needs internet once to download PySide6, PyInstaller and openpyxl). The app is in `windows\dist\Mawaqit\Mawaqit.exe`.
 For the installer, install Inno Setup 6 and compile `windows\installer\Mawaqit.iss`. Your notes stay in `%APPDATA%\Mawaqit\`.
 **Android:** install Android Studio, open the `android` folder, wait for Gradle, then Build › Build APK(s).
-The APK is in `android/app/build/outputs/apk/debug/`. It is signed with `app/roznegar-debug.jks` (password `android`),
-so it installs over the earlier Roznegar/Mawaqit APKs and keeps the notes. Keep that file.
+The APK is in `android/app/build/outputs/apk/debug/`. It is signed with `app/mawaqit.jks` (password `android`),
+so every later Mawaqit APK installs over it and keeps the notes. Keep that file.
 **Or GitHub, with no PC setup:** put each folder in its own GitHub repository. The workflows in `.github/workflows/`
 test and build the `.exe` and the APK by themselves (Actions tab › the run › Artifacts).
 
@@ -46,7 +46,7 @@ If the AI says it needs another file, send just that one.
 | app/winapi.py, sysevents.py, hotkey.py, edgeline.py, nowheel.py, i18n.py | Windows helpers, language |
 | tests/ | `python tests\test_core.py` etc. |
 
-**Android (`android/app/src/main/java/ir/roznegar/`)**
+**Android (`android/app/src/main/java/ir/mawaqit/`)**
 | File | What it does |
 | --- | --- |
 | app/MainActivity.kt | app root, screen switching, Islamic-dates reminder dialog |
