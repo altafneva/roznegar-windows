@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QDialog, QApplication, QGraphicsBlurEffect, QGrap
 
 from dataclasses import dataclass
 
+from . import APP_NAME_EN, APP_NAME_FA
 from . import calview, holidays, i18n, jalali, prayer, winapi
 from .edgeline import EdgeLine
 from .hijri import hijri_for
@@ -116,6 +117,7 @@ class CalendarWidget(QWidget):
     settingsRequested = Signal()
     notesManagerRequested = Signal()
     quitRequested = Signal()
+    aboutRequested = Signal()
     dayClicked = Signal(object)          # datetime.date
     yearViewRequested = Signal()
     dateToolsRequested = Signal(int)     # 0 = converter, 1 = days between
@@ -182,7 +184,7 @@ class CalendarWidget(QWidget):
 
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setMouseTracking(True)
-        self.setWindowTitle(tr("روزنگار", "Roznegar"))
+        self.setWindowTitle(tr(APP_NAME_FA, APP_NAME_EN))
         self._apply_flags(first=True)
         self._ah_shown = 1.0
         self.setWindowOpacity(max(0.3, min(1.0, self.s.widget_opacity / 100.0)))
@@ -1405,6 +1407,7 @@ class CalendarWidget(QWidget):
             (tr("فاصله‌ی دو تاریخ…", "Days between dates…"), lambda: self.dateToolsRequested.emit(1)),
             (tr("خروجی گرفتن (PDF / اکسل)…", "Export (PDF / Excel)…"), self.exportRequested.emit),
             (None, None),
+            (tr(f"دربارهٔ {APP_NAME_FA}…", f"About {APP_NAME_EN}…"), self.aboutRequested.emit),
             (tr("خروج", "Quit"), self.quitRequested.emit),
         ]
         for label, fn in items:

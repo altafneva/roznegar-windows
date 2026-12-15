@@ -1,4 +1,12 @@
-# Roznegar (روزنگار) - desktop calendar widget for Windows 10/11
+# Mawaqit (مواقیت) - desktop calendar widget for Windows 10/11
+
+Formerly **Roznegar (روزنگار)**. Version 1.2.0.
+
+## Install (normal users)
+Run `Mawaqit-Setup-1.2.0.exe`. No admin rights are needed; it installs into `%LOCALAPPDATA%\Programs\Mawaqit` and adds a
+Start-menu entry. A newer setup installs over the older one and keeps your notes and settings. On the first start, the
+notes and settings of an older Roznegar are copied over automatically (the old `%APPDATA%\Roznegar` folder is left as a
+backup). After that the old portable Roznegar folder can be deleted.
 
 A desktop widget with the dome icon. It shows today's date in three calendars (solar, Gregorian, Islamic), a month
 calendar with Fridays and official Iranian holidays in red, per-day notes and reminders, a weekly review, a prayer-times strip, and PDF/Excel export.
@@ -9,7 +17,7 @@ You need Python 3.14 or 3.15 (64-bit Windows) from python.org (the `py` command 
 
 **Option A - build an .exe (recommended)**
 1. Double-click `build.bat`. If the `wheels` folder is next to it, everything installs **offline**.
-2. Your app is in `dist\Roznegar\Roznegar.exe`. Copy that whole folder anywhere.
+2. Your app is in `dist\Mawaqit\Mawaqit.exe`. (The CI also wraps it into the installer with `installer\Mawaqit.iss`.)
 3. `build.bat` prefers Python 3.15. To use 3.14 instead, change `py -3.15` to `py -3.14` in the first lines.
 
 **Option B - run from source:** after `build.bat` created `.venv`, double-click `run.bat`.
@@ -54,7 +62,7 @@ Your notes and settings from the older "IranCalendarWidget" version are copied a
   calendar. After that they are calculated and can be off by a day; use "Islamic date adjustment" in Settings.
 
 ## Where is my data?
-`%APPDATA%\Roznegar\` -> `settings.json` and `notes.json` (or the data folder you chose for the notes).
+`%APPDATA%\Mawaqit\` -> `settings.json` and `notes.json` (or the data folder you chose for the notes).
 
 ## Notes
 - "Always on desktop" keeps the widget behind other windows, so Win+D may hide it; switch it off in Settings to keep it on top.
@@ -138,12 +146,12 @@ Your notes and settings from the older "IranCalendarWidget" version are copied a
 
 
 ## Phone sync over Wi-Fi (new)
-- **Settings > Phone sync (Wi-Fi):** tick "Sync notes with the phone app over Wi-Fi". The PC then waits for the Roznegar phone
+- **Settings > Phone sync (Wi-Fi):** tick "Sync notes with the phone app over Wi-Fi". The PC then waits for the Mawaqit (Roznegar) phone
   app on your home Wi-Fi (port 47331, and a small "I am here" signal every 2 seconds so the phone finds it). Nothing goes
   to the internet and no account is needed; everything sent is encrypted with a key that only the paired phone has.
 - **Pair a phone…** shows a 4-digit code for 3 minutes. In the phone app tap "Pair with PC", choose this PC (or type the
   address shown) and enter the code. Paired phones are listed with their last sync time; "Remove" stops a phone.
-- **Windows Firewall:** the first time, Windows asks whether Roznegar may use the network: tick both private and public
+- **Windows Firewall:** the first time, Windows asks whether Mawaqit may use the network: tick both private and public
   and click Allow. If you clicked Cancel, or the phone cannot connect, press **Allow through Windows Firewall** (Windows asks
   for permission once). It only opens port 47331 to your own local network.
 - **What is synced:** all notes, checklists, done ticks, skipped days, snoozes and deletions, in both directions. A tick on

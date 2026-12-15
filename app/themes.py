@@ -18,6 +18,10 @@ class Theme:
 
 
 THEMES = {
+    # the default theme, in the colours of the Mawaqit logo: navy tile, gold ornaments, teal highlights
+    "mawaqit": Theme("mawaqit", "مواقیت (پیش‌فرض)", "Mawaqit (default)", False, True, (24, 52, 74),
+                     (247, 238, 214, 255), (247, 238, 214, 180), (255, 150, 128, 255),
+                     (214, 186, 120, 60), (43, 168, 156, 72), (214, 186, 120, 140)),
     "dark_glass": Theme("dark_glass", "شیشه‌ای تیره", "Dark glass", True, True, (10, 22, 14),
                         (255, 255, 255, 255), (255, 255, 255, 185), (255, 107, 107, 255),
                         (255, 255, 255, 40), (255, 255, 255, 22), (255, 255, 255, 80)),
@@ -74,6 +78,11 @@ THEMES = {
                         (255, 255, 255, 255), (255, 255, 255, 180), (255, 123, 123, 255),
                         (255, 255, 255, 42), (255, 255, 255, 40), (255, 255, 255, 90)),
 }
+
+# Order shown in Settings: the default, the two wallpaper-colour themes, light glass, dark glass, then the rest.
+_ORDER = ["mawaqit", "wall_glass", "wall_solid", "light_glass", "dark_glass"]
+THEMES = {k: THEMES[k] for k in _ORDER + [k for k in THEMES if k not in _ORDER]}
+DEFAULT_THEME = "mawaqit"
 
 
 # ------------------------------------------------------------------ themes made from the wallpaper
@@ -196,7 +205,7 @@ def wallpaper_theme(key: str, rgb, mode: str = "auto") -> Theme:
     return t
 
 
-def resolve(key: str, mode: str = "auto", fallback: str = "dark_glass") -> Theme:
+def resolve(key: str, mode: str = "auto", fallback: str = "mawaqit") -> Theme:
     """The Theme for a settings key (the wallpaper themes are built from the current wallpaper colour)."""
     if key in ("wall_glass", "wall_solid"):
         return wallpaper_theme(key, _wall_rgb, mode)

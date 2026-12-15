@@ -91,9 +91,9 @@ def main(outdir=None):
     assert dlg.cb_accent_wall.isChecked() and not dlg.b_accent.isEnabled()
     dlg.cb_accent_wall.setChecked(False)
     assert ss.accent_follow is False and dlg.b_accent.isEnabled()
-    assert w._accent().name().upper() == "#F5B700"
+    assert w._accent().name().upper() == "#D6BA78"   # the default accent (gold of the logo)
     dlg.cb_accent_wall.setChecked(True)
-    assert ss.accent_follow is True and w._accent().name().upper() != "#F5B700"
+    assert ss.accent_follow is True and w._accent().name().upper() != "#D6BA78"
     dlg.close()
     if outdir:
         out = Path(outdir)

@@ -18,6 +18,7 @@ from .hijri import hijri_for
 from .i18n import layout_dir, tr
 from .notes import NONE_RULE
 from .themes import THEMES
+from .spinner import Spinner
 from .tools import DateInput
 from .util import fa, sat_index, weekday_full
 
@@ -790,8 +791,10 @@ class SettingsDialog(QDialog):
         self.ss = ctrl.ss
         s = self.ss.data
         _base(self, tr("تنظیمات", "Settings"), 580, 760)
+        self.spinner = Spinner(self)
         outer = QVBoxLayout(self)
         scroll = QScrollArea()
+        self.scroll = scroll
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -1039,6 +1042,11 @@ class SettingsDialog(QDialog):
         self.spin.setValue(s.hijri_adjust)
         self.spin.valueChanged.connect(lambda v: self._set("hijri_adjust", v))
         f3.addRow(tr("تنظیم تاریخ قمری:", "Islamic date adjustment:"), self.spin)
+        from .hijri_notice import table_end
+        self.hijri_upto = QLabel(tr("تاریخ‌های رسمی قمری تا ", "Official Islamic dates up to ")
+                                 + long_date(table_end(), 0, s.primary_cal)[0])
+        self.hijri_upto.setStyleSheet("color: #888;")
+        f3.addRow("", self.hijri_upto)
         hk = QHBoxLayout()
         self.hotkey = QKeySequenceEdit(QKeySequence(s.hotkey))
         self.hotkey.editingFinished.connect(self._hotkey)
@@ -1213,12 +1221,16 @@ class SettingsDialog(QDialog):
         d.prayer_custom_name = self.pname.text().strip()
         d.prayer_lat, d.prayer_lng, d.prayer_tz = self.plat.value(), self.plng.value(), self.ptz.value()
         self.ss.save()
-        self.changed.emit()
+        self._emit()
 
     def _set(self, name, value):
         setattr(self.ss.data, name, value)
         self.ss.save()
-        self.changed.emit()
+        self._emit()
+
+    def _emit(self):
+        """Tell the widget a setting changed. Re-drawing can take a moment, so a spinner shows the click registered."""
+        self.spinner.busy(self.changed.emit)
 
     def _accent_follow(self, v):
         self.b_accent.setEnabled(not v)
@@ -1306,7 +1318,7 @@ class SettingsDialog(QDialog):
             return
         QMessageBox.information(self, tr("وارد کردن", "Import"),
                                 tr(f"{fa(n)} یادداشت اضافه شد.", f"{n} note(s) added."))
-        self.changed.emit()
+        self._emit()
 
 
 def _ago(ms: int) -> str:
@@ -1338,8 +1350,8 @@ class PairDialog(QDialog):
         self.sync = sync
         _base(self, tr("جفت کردن گوشی", "Pair a phone"), 420, 360)
         v = QVBoxLayout(self)
-        intro = QLabel(tr("در برنامه‌ی روزنگار گوشی، «جفت کردن با رایانه» را بزنید، این رایانه را انتخاب کنید و این کد را وارد کنید:",
-                          "In Roznegar on the phone, tap “Pair with PC”, choose this PC and enter this code:"))
+        intro = QLabel(tr("در برنامه‌ی مواقیت (روزنگار) گوشی، «جفت کردن با رایانه» را بزنید، این رایانه را انتخاب کنید و این کد را وارد کنید:",
+                          "In Mawaqit (Roznegar) on the phone, tap “Pair with PC”, choose this PC and enter this code:"))
         intro.setWordWrap(True)
         v.addWidget(intro)
         code = sync.open_pairing()

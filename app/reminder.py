@@ -102,3 +102,44 @@ class ReminderPopup(QDialog):
 
     def closeEvent(self, e):         # closing with the X keeps it pending (shown again after a restart)
         super().closeEvent(e)
+
+
+class NoticeDialog(QDialog):
+    """A short message with a few answer buttons (used for the Islamic-calendar update reminders).
+    `buttons`: [(answer, text)]. `answered` gets the answer; closing the window answers 'close'."""
+    answered = Signal(str)
+    keeps_calendar_open = False
+
+    def __init__(self, title: str, text: str, buttons, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setLayoutDirection(layout_dir())
+        self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.WindowStaysOnTopHint)
+        self.setMinimumWidth(460)
+        self._answer = None
+        lay = QVBoxLayout(self)
+        head = QLabel("🌙 " + title)
+        head.setStyleSheet("font-size: 16px; font-weight: bold;")
+        lay.addWidget(head)
+        body = QLabel(text)
+        body.setWordWrap(True)
+        body.setStyleSheet("font-size: 14px;")
+        lay.addWidget(body)
+        row = QHBoxLayout()
+        self.buttons = {}
+        for ans, label in buttons:
+            b = QPushButton(label)
+            b.clicked.connect(lambda _=False, a=ans: self._pick(a))
+            row.addWidget(b)
+            self.buttons[ans] = b
+        lay.addLayout(row)
+
+    def _pick(self, ans):
+        self._answer = ans
+        self.close()
+
+    def closeEvent(self, ev):
+        a, self._answer = self._answer or "close", "sent"
+        if a != "sent":
+            self.answered.emit(a)
+        super().closeEvent(ev)

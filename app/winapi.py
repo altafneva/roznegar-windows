@@ -8,8 +8,8 @@ SPI_GETDESKWALLPAPER = 0x0073
 SPIF_UPDATEINIFILE = 0x01
 SPIF_SENDCHANGE = 0x02
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-APP_NAME = "Roznegar"
-OLD_APP_NAME = "IranCalendarWidget"
+APP_NAME = "Mawaqit"
+OLD_APP_NAMES = ("Roznegar", "IranCalendarWidget")
 
 
 def get_current_wallpaper() -> str:
@@ -28,10 +28,11 @@ def set_autostart(enable: bool, command: str) -> bool:
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0,
                             winreg.KEY_SET_VALUE | winreg.KEY_QUERY_VALUE) as k:
-            try:                      # remove the entry of the older, renamed version
-                winreg.DeleteValue(k, OLD_APP_NAME)
-            except FileNotFoundError:
-                pass
+            for old in OLD_APP_NAMES:     # remove the entries of the older, renamed versions
+                try:
+                    winreg.DeleteValue(k, old)
+                except FileNotFoundError:
+                    pass
             if enable:
                 winreg.SetValueEx(k, APP_NAME, 0, winreg.REG_SZ, command)
             else:
@@ -211,15 +212,17 @@ def left_pressed_since() -> bool:
 
 _PRESSED_SINCE = False
 
-FIREWALL_RULE = "Roznegar phone sync"
+FIREWALL_RULE = "Mawaqit phone sync"
+OLD_FIREWALL_RULE = "Roznegar phone sync"
 
 
 def firewall_commands(port: int, program: str = "") -> str:
     """netsh commands that let the phone reach the sync server on the local network (any network profile, local subnet only).
-    When the app runs as Roznegar.exe, Windows' own block rules for it (made when its firewall question was cancelled) are removed first."""
-    cmds = [f'netsh advfirewall firewall delete rule name="{FIREWALL_RULE}"']
+    When the app runs as Mawaqit.exe, Windows' own block rules for it (made when its firewall question was cancelled) are removed first."""
+    cmds = [f'netsh advfirewall firewall delete rule name="{FIREWALL_RULE}"',
+            f'netsh advfirewall firewall delete rule name="{OLD_FIREWALL_RULE}"']
     prog = ""
-    if program and program.lower().endswith("roznegar.exe"):
+    if program and program.lower().endswith((APP_NAME.lower() + ".exe", "roznegar.exe")):
         cmds.append(f'netsh advfirewall firewall delete rule name=all dir=in program="{program}"')
         prog = f' program="{program}"'     # a rule for the program also stops Windows asking again
     cmds.append(f'netsh advfirewall firewall add rule name="{FIREWALL_RULE}" dir=in action=allow{prog} protocol=TCP '

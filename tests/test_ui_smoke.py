@@ -14,7 +14,7 @@ from PySide6.QtGui import QFont, QFontDatabase  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from app import i18n  # noqa: E402
+from app import i18n, jalali  # noqa: E402
 from app.controller import Controller  # noqa: E402
 from app.dialogs import NoteDialog, NotesManager, SettingsDialog  # noqa: E402
 from app.reminder import ReminderPopup  # noqa: E402
@@ -180,6 +180,14 @@ def main(outdir):
     sd.wop.setValue(80)
     sd.show()
     app.processEvents()
+    # a round spinner shows at once when a setting is applied, and goes away by itself a moment later
+    sd.bgop.setValue(61)
+    assert sd.spinner.isVisible(), "spinner not shown while a setting is applied"
+    sd.spinner.grab().save(str(out / "settings_spinner.png"))
+    QTest.qWait(600)
+    assert not sd.spinner.isVisible(), "spinner did not go away"
+    sd.bgop.setValue(60)
+    QTest.qWait(450)
     sd.grab().save(str(out / "dialog_settings.png"))
     assert ctrl.ss.data.theme == "light_glass" and ctrl.ss.data.hijri_adjust == 1
     assert ctrl.ss.data.primary_cal == "gregorian" and ctrl.ss.data.bg_opacity == 60 and ctrl.ss.data.widget_opacity == 80
@@ -370,6 +378,27 @@ def main(outdir):
     assert rm.rstate[TODAY.isoformat()] != "ack"
     ctrl._reminder_action(rm, TODAY, "done", "")
     assert ctrl.store.is_done(rm, TODAY)
+
+    # Islamic-table reminders: shown when due, 'Adjust now' opens Settings at the adjustment, then not shown again
+    from app import hijri_notice as hn
+    ctrl.ss.data.hijri_notice = {"autumn_done_year": 1406}
+    assert ctrl.check_hijri_notices(hn.table_end() - timedelta(days=40)) is None
+    nd = ctrl.check_hijri_notices(hn.table_end() - timedelta(days=10))
+    assert nd is not None and set(nd.buttons) == {"adjust", "week", "year"}
+    nd.grab().save(str(out / "notice_runout.png"))
+    nd.buttons["adjust"].click()
+    app.processEvents()
+    assert ctrl._settings_dlg is not None
+    assert ctrl._notice_dlg is None
+    assert ctrl.check_hijri_notices(hn.table_end() - timedelta(days=9)) is None
+    ctrl._settings_dlg and ctrl._settings_dlg.close()
+    ctrl.ss.data.hijri_notice = {}
+    nd = ctrl.check_hijri_notices(jalali.from_jalali(1406, 8, 5))
+    assert nd is not None and set(nd.buttons) == {"week", "done"}
+    nd.grab().save(str(out / "notice_autumn.png"))
+    nd.close()
+    app.processEvents()
+    assert ctrl.ss.data.hijri_notice.get("autumn_done_year") == 1406
 
     i18n.set_lang("fa")
     w.grab()

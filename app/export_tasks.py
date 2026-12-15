@@ -65,8 +65,8 @@ def _fold(line: str) -> str:
 
 def build_ics(store, adj: int, start: date, end: date, with_holidays: bool = False) -> str:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Roznegar//Calendar//EN", "CALSCALE:GREGORIAN",
-         "X-WR-CALNAME:Roznegar"]
+    L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Mawaqit//Calendar//EN", "CALSCALE:GREGORIAN",
+         "X-WR-CALNAME:Mawaqit"]
     for d, n, done in occurrences(store, adj, start, end):
         L += ["BEGIN:VEVENT", f"UID:{n.id}-{d.isoformat()}@roznegar", f"DTSTAMP:{stamp}"]
         if n.rtime:
@@ -154,7 +154,7 @@ def export_ticktick(path, store, adj, start, end):
                 ticked = set(n.ticks.get(d.isoformat(), []))
                 content += ("\n" if content else "") + "\n".join(
                     ("▪" if i in ticked else "▫") + " " + it for i, it in enumerate(n.items))
-            w.writerow(["", "Roznegar", _title(n), "TEXT", "", content, "N", due, due, rem, "", 0, 0,
+            w.writerow(["", "Mawaqit", _title(n), "TEXT", "", content, "N", due, due, rem, "", 0, 0,
                         f"{now:%Y-%m-%d}T{now:%H:%M:%S}{off}", "", order * 1024, tz, allday, "false", "", "", "list",
                         f"{n.id}-{d:%Y%m%d}", ""])
             order += 1

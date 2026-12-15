@@ -1,8 +1,8 @@
 """Islamic (Hijri lunar) dates.
 
-Iran's official lunar dates depend on moon sighting.  From Shaban 1447 through the Iranian year 1405
-(2026-03-21 .. 2027-03-20) the month starts below were cross-checked against the
-published official calendar.  Outside that range an arithmetic calendar is used,
+Iran's official lunar dates depend on moon sighting.  From Shaban 1447 through the Iranian year 1406
+(2026-03-21 .. 2028-03-19) the month starts below were cross-checked against the
+published official calendars.  Outside that range an arithmetic calendar is used,
 shifted so that it agrees with the table where the table ends.  Use the
 "adjust" setting to move all lunar dates by -2..+2 days if needed.
 """
@@ -28,6 +28,20 @@ TABLE = [
     (date(2027, 1, 10), 1448, 8),    # Shaban
     (date(2027, 2, 8), 1448, 9),     # Ramadan
     (date(2027, 3, 10), 1448, 10),   # Shawwal
+    # Iranian year 1406 (2027-03-21 .. 2028-03-19), from the official calendar of the University of Tehran
+    # Calendar Center (published autumn 2026): every month start below matches its holidays and day grid.
+    (date(2027, 4, 8), 1448, 11),    # Dhu al-Qa'dah
+    (date(2027, 5, 8), 1448, 12),    # Dhu al-Hijjah  (Eid al-Adha = 27 Ordibehesht 1406)
+    (date(2027, 6, 6), 1449, 1),     # Muharram       (Ashura = 25 Khordad)
+    (date(2027, 7, 6), 1449, 2),     # Safar          (Arbaeen = 3 Mordad)
+    (date(2027, 8, 4), 1449, 3),     # Rabi I         (Safar has 29 days: Imam Reza = 12 Mordad)
+    (date(2027, 9, 2), 1449, 4),     # Rabi II
+    (date(2027, 10, 2), 1449, 5),    # Jumada I
+    (date(2027, 10, 31), 1449, 6),   # Jumada II      (Fatima = 11 Aban)
+    (date(2027, 11, 30), 1449, 7),   # Rajab          (Imam Ali = 21 Azar, Mabath = 5 Dey)
+    (date(2027, 12, 30), 1449, 8),   # Shaban         (Mid-Shaban = 23 Dey)
+    (date(2028, 1, 28), 1449, 9),    # Ramadan        (Imam Ali martyrdom = 28 Bahman)
+    (date(2028, 2, 27), 1449, 10),   # Shawwal        (Eid al-Fitr = 8 Esfand 1406)
 ]
 _STARTS = [t[0] for t in TABLE]
 # Day 29 of the last month is certain; after that the arithmetic calendar takes over.
