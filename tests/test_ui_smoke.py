@@ -180,14 +180,18 @@ def main(outdir):
     sd.wop.setValue(80)
     sd.show()
     app.processEvents()
-    # a round spinner shows at once when a setting is applied, and goes away by itself a moment later
-    sd.bgop.setValue(61)
+    # a round spinner shows at once when a setting that re-draws the widget is applied, and goes away by itself
+    QTest.qWait(700)                                   # let the spinners of the settings above finish first
+    assert not sd.spinner.isVisible(), "spinner still up long after the last setting"
+    sd.bgop.setValue(61)                               # opacity sliders only repaint: no spinner needed
+    sd.spin.setValue(2)
     assert sd.spinner.isVisible(), "spinner not shown while a setting is applied"
     sd.spinner.grab().save(str(out / "settings_spinner.png"))
-    QTest.qWait(600)
+    QTest.qWait(900)
     assert not sd.spinner.isVisible(), "spinner did not go away"
     sd.bgop.setValue(60)
-    QTest.qWait(450)
+    sd.spin.setValue(1)
+    QTest.qWait(900)
     sd.grab().save(str(out / "dialog_settings.png"))
     assert ctrl.ss.data.theme == "light_glass" and ctrl.ss.data.hijri_adjust == 1
     assert ctrl.ss.data.primary_cal == "gregorian" and ctrl.ss.data.bg_opacity == 60 and ctrl.ss.data.widget_opacity == 80
