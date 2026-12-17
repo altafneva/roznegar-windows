@@ -82,7 +82,7 @@ jobs:
           name: Mawaqit-windows
           path: dist-installer/*.exe
       - name: Publish the installer to the ci-output branch (so it can be shared as a file)
-        if: github.event_name == 'workflow_dispatch' || github.ref_name == 'wifi-sync' || github.ref_name == 'main' || startsWith(github.ref_name, 'v1.')
+        if: github.event_name == 'workflow_dispatch' || github.ref_name == 'wifi-sync' || github.ref_name == 'main' || startsWith(github.ref_name, 'v1.') || startsWith(github.ref_name, 'claude/')
         shell: bash
         run: |
           set -e

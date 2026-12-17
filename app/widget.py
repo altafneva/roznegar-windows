@@ -946,6 +946,8 @@ class CalendarWidget(QWidget):
         return weekday_full(sat_index(d))
 
     def _draw_today_card(self, p, t):
+        """Video-style day card: a round badge with the day number in the middle, the weekday and the
+        main month on one side, the two other calendars on the other side."""
         if self._card_rect is None:
             return
         r = self._card_rect
@@ -956,34 +958,48 @@ class CalendarWidget(QWidget):
         self._rr(p, r, 20, qcolor(t.card))
         text, sub = qcolor(t.text), qcolor(t.sub)
         accent = self._on_theme(self._accent())
-        # big day number of the main calendar on the right
-        f_big = make_font(62, QFont.Weight.Bold)
-        num = calview.num(cal, dd)
-        nw = QFontMetrics(f_big).horizontalAdvance(num) + 6
-        nrect = QRectF(r.right() - 20 - nw, r.top() + 8, nw, r.height() - 16)
-        self._text(p, num, f_big, accent, nrect, Qt.AlignmentFlag.AlignCenter, rtl=rtl)
-        tx_right = nrect.left() - 14
-        trect = QRectF(r.left() + 200, r.top() + 18, tx_right - (r.left() + 200), 44)
-        self._text(p, calview.title(cal, y, m), make_font(26, QFont.Weight.Bold), text,
-                   trect, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, rtl=rtl)
-        wrect = QRectF(r.left() + 200, r.top() + 62, tx_right - (r.left() + 200), 32)
-        wd_txt = self._weekday(cal, td)
+        # round badge in the centre
+        d = r.height() - 18
+        badge = QRectF(r.center().x() - d / 2, r.top() + 9, d, d)
+        p.setPen(QPen(accent, 2.4))
+        p.setBrush(QColor(accent.red(), accent.green(), accent.blue(), 34))
+        p.drawEllipse(badge)
+        inner = badge.adjusted(5, 5, -5, -5)
+        p.setPen(QPen(QColor(accent.red(), accent.green(), accent.blue(), 110), 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(inner)
+        self._text(p, calview.num(cal, dd), make_font(40, QFont.Weight.Bold), accent,
+                   QRectF(badge.left(), badge.top() + 6, badge.width(), badge.height() - 30),
+                   Qt.AlignmentFlag.AlignCenter, rtl=rtl)
+        self._text(p, calview.month_name(cal, m), make_font(13, QFont.Weight.DemiBold), sub,
+                   QRectF(badge.left() - 6, badge.bottom() - 32, badge.width() + 12, 20),
+                   Qt.AlignmentFlag.AlignCenter, rtl=rtl)
+        half = (r.width() - d) / 2 - 22
+        # main side (right in Persian, left in English): weekday, main month-year, holiday / distance
+        main_rect_x, other_x = badge.right() + 10, r.left() + 12      # mirrored for English by _text
+        main_align = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        other_align = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        self._text(p, self._weekday(cal, td), make_font(22, QFont.Weight.Bold), text,
+                   QRectF(main_rect_x, r.top() + 12, half, 32), main_align, rtl=rtl)
+        self._text(p, calview.title(cal, y, m), make_font(15, QFont.Weight.Medium), sub,
+                   QRectF(main_rect_x, r.top() + 46, half, 24), main_align, rtl=rtl)
+        extra = ""
         if td != self.today:
             rel = (td - self.today).days
-            wd_txt += "  ·  " + (tr(f"{fa(rel)} روز دیگر", f"in {rel}d") if rel > 0
-                                else tr(f"{fa(-rel)} روز پیش", f"{-rel}d ago"))
+            extra = (tr(f"{fa(rel)} روز دیگر", f"in {rel}d") if rel > 0
+                     else tr(f"{fa(-rel)} روز پیش", f"{-rel}d ago"))
         hol = holidays.holidays_for(td, self.s.hijri_adjust)
         if hol:
-            wd_txt += "  ·  " + hol[0]
-        self._text(p, wd_txt, make_font(19, QFont.Weight.Medium), sub,
-                   wrect, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, rtl=rtl)
-        # the two other calendars on the left
+            extra = (extra + "  ·  " if extra else "") + hol[0]
+        if extra:
+            self._text(p, extra, make_font(13, QFont.Weight.Medium), accent if hol else sub,
+                       QRectF(main_rect_x, r.top() + 72, half, 24), main_align, rtl=rtl)
+        # the two other calendars
         c1, c2 = calview.others(cal)
-        slots = [(30, 30, 17, text), (66, 26, 15, sub)]      # the card always shows all three calendars
-        for c, (dy, hh, px, col) in zip((c1, c2), slots):
+        for c, (dy, px, col) in zip((c1, c2), ((24, 17, text), (60, 15, sub))):
             sx, rx = self._fmt_date(c, td)
-            self._text(p, sx, make_font(px, QFont.Weight.Medium), col, QRectF(r.left() + 20, r.top() + dy, 190, hh),
-                       Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, rtl=rx)
+            self._text(p, sx, make_font(px, QFont.Weight.Medium), col, QRectF(other_x, r.top() + dy, half, 28),
+                       other_align, rtl=rx)
 
     def _prayer_times(self):
         s = self.s

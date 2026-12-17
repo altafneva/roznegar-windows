@@ -4,18 +4,40 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QColor, QKeySequence
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QColorDialog, QComboBox,
                                QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
                                QHeaderView, QKeySequenceEdit, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
-                               QSlider, QSpinBox, QTabWidget, QTableWidget, QTableWidgetItem,
-                               QVBoxLayout, QWidget)
+                               QSlider, QSpinBox, QStackedWidget, QTabWidget, QTableWidget, QTableWidgetItem,
+                               QToolButton, QVBoxLayout, QWidget)
 
 from . import calview, holidays, jalali, prayer, repeat, themes
 from .hijri import hijri_for
 from .i18n import layout_dir, tr
+
+
+def is_rtl():
+    return tr("a", "b") == "a"
+
+
+def back_icon(color, rtl):
+    """A plain back arrow (points right in Persian, left in English), drawn so it is sharp at any DPI."""
+    from PySide6.QtGui import QIcon, QPainter, QPainterPath, QPen, QPixmap
+    pm = QPixmap(96, 96)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(QPen(QColor(color), 8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    path = QPainterPath()
+    if rtl:
+        path.moveTo(20, 48); path.lineTo(76, 48); path.moveTo(52, 24); path.lineTo(76, 48); path.lineTo(52, 72)
+    else:
+        path.moveTo(76, 48); path.lineTo(20, 48); path.moveTo(44, 24); path.lineTo(20, 48); path.lineTo(44, 72)
+    p.drawPath(path)
+    p.end()
+    return QIcon(pm)
 from .notes import NONE_RULE
 from .themes import THEMES
 from .spinner import Spinner
@@ -793,15 +815,66 @@ class SettingsDialog(QDialog):
         _base(self, tr("تنظیمات", "Settings"), 580, 760)
         self.spinner = Spinner(self)
         outer = QVBoxLayout(self)
-        scroll = QScrollArea()
-        self.scroll = scroll
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        inner = QWidget()
-        lay = QVBoxLayout(inner)
-        scroll.setWidget(inner)
-        outer.addWidget(scroll, 1)
+        head = QHBoxLayout()
+        self.b_back = QToolButton()
+        self.b_back.setIcon(back_icon(self.palette().color(self.foregroundRole()), is_rtl()))
+        self.b_back.setAutoRaise(True)
+        self.b_back.setIconSize(QSize(22, 22))
+        self.b_back.setFixedSize(36, 36)
+        self.b_back.setToolTip(tr("بازگشت", "Back"))
+        self.b_back.setAccessibleName(tr("بازگشت", "Back"))
+        self.b_back.clicked.connect(lambda: self.show_page(""))
+        head.addWidget(self.b_back)
+        self.page_title = QLabel()
+        self.page_title.setStyleSheet("font-size: 17px; font-weight: 600;")
+        head.addWidget(self.page_title, 1)
+        outer.addLayout(head)
+        self.stack = QStackedWidget()
+        outer.addWidget(self.stack, 1)
+        self._pages = {}
+        self._page_titles = {}
+        self._page_list = QWidget()
+        self._page_list_lay = QVBoxLayout(self._page_list)
+        self._page_list_lay.setSpacing(6)
+        self.stack.addWidget(self._page_list)
+
+        def page(key, fa_t, en_t, sub_fa, sub_en, glyph):
+            sc = QScrollArea()
+            sc.setWidgetResizable(True)
+            sc.setFrameShape(QFrame.Shape.NoFrame)
+            sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            w = QWidget()
+            pl = QVBoxLayout(w)
+            sc.setWidget(w)
+            self.stack.addWidget(sc)
+            self._pages[key] = sc
+            self._page_titles[key] = tr(fa_t, en_t)
+            b = QPushButton(f"{glyph}   {tr(fa_t, en_t)}\n       {tr(sub_fa, sub_en)}")
+            b.setObjectName("settingsPageButton")
+            b.setAutoDefault(False)
+            b.setAccessibleName(tr(fa_t, en_t))
+            b.setStyleSheet("QPushButton#settingsPageButton { text-align: %s; padding: 10px 14px; "
+                            "font-size: 14px; border-radius: 10px; }" % "left")
+            b.clicked.connect(lambda _=False, k=key: self.show_page(k))
+            self._page_list_lay.addWidget(b)
+            return sc, pl
+
+        self.scroll, lay_cal = page("calendar", "زبان و تقویم", "Language and calendar",
+                                    "زبان، تقویم اصلی، تاریخ قمری، تاریخ‌های کوچک",
+                                    "Language, main calendar, Islamic date, small dates", "🌐")
+        _sc, lay_look = page("look", "ظاهر", "Appearance", "پوسته، رنگ‌ها، شفافیت، اندازه",
+                             "Theme, colours, transparency, size", "🎨")
+        _sc, lay_place = page("place", "جای ویجت و رفتار", "Widget position and behaviour",
+                              "پنهان شدن خودکار، کاشی، جای ویجت، اجرا با ویندوز، میان‌بر",
+                              "Auto-hide, tile, position, start with Windows, shortcut", "🖥")
+        _sc, lay_pray = page("prayer", "اوقات شرعی", "Prayer times", "شهر، روش محاسبه، اوقات نمایش داده‌شده",
+                             "City, method, times shown", "🕌")
+        _sc, lay_notes = page("notes", "یادداشت‌ها و پشتیبان", "Notes and backup",
+                              "پوشه‌ی داده، پشتیبان، خروجی و ورود", "Data folder, backup, export and import", "🗂")
+        _sc, lay_sync = page("sync", "همگام‌سازی با گوشی", "Phone sync", "وای‌فای، جفت کردن گوشی",
+                             "Wi-Fi, pair a phone", "📶")
+        self._page_list_lay.addStretch(1)
+        lay = lay_cal
 
         # --- language & calendar
         g0 = QGroupBox(tr("زبان و تقویم اصلی", "Language and main calendar"))
@@ -818,7 +891,7 @@ class SettingsDialog(QDialog):
         self.pcal.setCurrentIndex(self.pcal.findData(s.primary_cal))
         self.pcal.currentIndexChanged.connect(lambda: self._set("primary_cal", self.pcal.currentData()))
         f0.addRow(tr("تقویم اصلی (ارقام بزرگ):", "Main calendar (big digits):"), self.pcal)
-        lay.addWidget(g0)
+        lay_cal.addWidget(g0)
 
         # --- appearance
         g1 = QGroupBox(tr("ظاهر", "Appearance"))
@@ -887,6 +960,10 @@ class SettingsDialog(QDialog):
         self.corner.setValue(s.corner_radius)
         self.corner.valueChanged.connect(lambda v: (self._light("corner_radius", v), self.ctrl.widget.update()))
         f1.addRow(tr("گردی گوشه‌ها (صفر = تیز):", "Corner roundness (0 = square):"), self.corner)
+        lay_look.addWidget(g1)
+        gP = QGroupBox(tr("جای ویجت", "Widget position"))
+        f1 = QFormLayout(gP)
+        lay_place.addWidget(gP)
         self._cbs = {}
         for attr, fa_t, en_t in (("autohide", "پنهان شدن خودکار در لبه‌ی صفحه (با رساندن موس به لبه نمایان می‌شود)",
                                   "Auto-hide at the screen edge (move the mouse to that edge to show it)"),
@@ -952,11 +1029,17 @@ class SettingsDialog(QDialog):
         pr.addWidget(self.side_cb)
         f1.addRow(tr("جای ویجت روی صفحه:", "Widget position:"), pr)
         f1.addRow(self.pos_reset)
+        gD = QGroupBox(tr("نمایش", "Display"))
+        fD = QFormLayout(gD)
+        f1 = fD
         for c in calview.CALS:
             cb = QCheckBox(tr(f"نمایش تاریخ {calview.cal_name(c)} (کوچک)", f"Show {calview.cal_name(c)} dates (small)"))
             cb.setChecked(getattr(s, "show_cal_" + c))
             cb.toggled.connect(lambda v, a="show_cal_" + c: self._set(a, v))
             f1.addRow(cb)
+        gPr = QGroupBox(tr("اوقات شرعی", "Prayer times"))
+        f1 = QFormLayout(gPr)
+        lay_pray.addWidget(gPr)
         self.c_pray = QCheckBox(tr("نمایش اوقات شرعی زیر کارت امروز", "Show prayer times under today's card"))
         self.c_pray.setChecked(s.show_prayer)
         self.c_pray.toggled.connect(lambda v: self._set("show_prayer", v))
@@ -1006,6 +1089,7 @@ class SettingsDialog(QDialog):
         self.pmethod.setCurrentIndex(max(0, self.pmethod.findData(s.prayer_method)))
         self.pmethod.currentIndexChanged.connect(lambda: self._set("prayer_method", self.pmethod.currentData()))
         f1.addRow(tr("روش محاسبه‌ی اوقات:", "Calculation method:"), self.pmethod)
+        f1 = fD
         self.dhl = QComboBox()
         for key, fa_t, en_t in HIGHLIGHTS:
             self.dhl.addItem(tr(fa_t, en_t), key)
@@ -1020,7 +1104,6 @@ class SettingsDialog(QDialog):
             c.setChecked(getattr(s, attr))
             c.toggled.connect(lambda v, a=attr: self._set(a, v))
             f1.addRow(c)
-        lay.addWidget(g1)
 
         # --- behaviour
         g3 = QGroupBox(tr("رفتار", "Behavior"))
@@ -1041,12 +1124,14 @@ class SettingsDialog(QDialog):
         self.spin.setSuffix(tr(" روز", " day(s)"))
         self.spin.setValue(s.hijri_adjust)
         self.spin.valueChanged.connect(lambda v: self._set("hijri_adjust", v))
-        f3.addRow(tr("تنظیم تاریخ قمری:", "Islamic date adjustment:"), self.spin)
+        g0f = g0.layout()
+        g0f.addRow(tr("تنظیم تاریخ قمری:", "Islamic date adjustment:"), self.spin)
         from .hijri_notice import table_end
         self.hijri_upto = QLabel(tr("تاریخ‌های رسمی قمری تا ", "Official Islamic dates up to ")
                                  + long_date(table_end(), 0, s.primary_cal)[0])
         self.hijri_upto.setStyleSheet("color: #888;")
-        f3.addRow("", self.hijri_upto)
+        g0f.addRow("", self.hijri_upto)
+        lay_cal.addWidget(gD)
         hk = QHBoxLayout()
         self.hotkey = QKeySequenceEdit(QKeySequence(s.hotkey))
         self.hotkey.editingFinished.connect(self._hotkey)
@@ -1058,7 +1143,7 @@ class SettingsDialog(QDialog):
         self.hk_msg = QLabel()
         self.hk_msg.setWordWrap(True)
         f3.addRow(self.hk_msg)
-        lay.addWidget(g3)
+        lay_place.addWidget(g3)
 
         # --- notes & sync
         g4 = QGroupBox(tr("یادداشت‌ها و همگام‌سازی", "Notes and sync"))
@@ -1088,12 +1173,14 @@ class SettingsDialog(QDialog):
             b.clicked.connect(fn)
             r5.addWidget(b)
         v4.addLayout(r5)
-        lay.addWidget(g4)
+        lay_notes.addWidget(g4)
 
         # --- phone sync over Wi-Fi
-        self._build_phone_sync(lay)
-        lay.addStretch(1)
+        self._build_phone_sync(lay_sync)
+        for pl in (lay_cal, lay_look, lay_place, lay_pray, lay_notes, lay_sync):
+            pl.addStretch(1)
         self._folder_label()
+        self.show_page("")
 
         row = QHBoxLayout()
         row.addStretch(1)
@@ -1101,6 +1188,18 @@ class SettingsDialog(QDialog):
         b.clicked.connect(self.accept)
         row.addWidget(b)
         outer.addLayout(row)
+
+    def show_page(self, key):
+        """Show the settings list ("") or one sub-page."""
+        if key in self._pages:
+            self.stack.setCurrentWidget(self._pages[key])
+            self.page_title.setText(self._page_titles[key])
+            self.b_back.setVisible(True)
+        else:
+            self.stack.setCurrentWidget(self._page_list)
+            self.page_title.setText(tr("تنظیمات", "Settings"))
+            self.b_back.setVisible(False)
+        self.current_page = key if key in self._pages else ""
 
     # --- phone sync
     def _build_phone_sync(self, lay):
