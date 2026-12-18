@@ -223,7 +223,7 @@ class NoteDialog(QDialog):
         fv.addLayout(drow)
         self.date_hint = QLabel(tr("این یادداشت تکرارشونده است؛ این تاریخ، شروعِ تکرار است.",
                                    "This note repeats; this date is the start of the series."))
-        self.date_hint.setStyleSheet("color: #777;")
+        self.date_hint.setProperty("hint", True)
         self.date_hint.setWordWrap(True)
         fv.addWidget(self.date_hint)
 
@@ -375,7 +375,7 @@ class NoteDialog(QDialog):
         orr.addStretch(1)
         rv.addWidget(self.origin_row)
         self.rule_text = QLabel()
-        self.rule_text.setStyleSheet("color: #777;")
+        self.rule_text.setProperty("hint", True)
         self.rule_text.setWordWrap(True)
         rv.addWidget(self.rule_text)
         bl.addWidget(rb)
@@ -804,6 +804,44 @@ class NotesManager(QDialog):
             self.changed.emit()
 
 
+class PageRow(QPushButton):
+    """One row of the settings list: a coloured icon tile, a title and a short line under it, and an arrow."""
+
+    def __init__(self, title, sub, glyph, color, parent=None):
+        super().__init__(parent)
+        self.setObjectName("settingsPageButton")
+        self.setAutoDefault(False)
+        self.setAccessibleName(title)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMinimumHeight(60)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(10, 8, 10, 8)
+        lay.setSpacing(12)
+        tile = QLabel(glyph)
+        tile.setFixedSize(36, 36)
+        tile.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        tile.setStyleSheet(f"background: {color}; color: white; border-radius: 10px; font-size: 17px;")
+        lay.addWidget(tile)
+        col = QVBoxLayout()
+        col.setSpacing(1)
+        t = QLabel(title)
+        t.setStyleSheet("font-size: 14px; font-weight: 600;")
+        s = QLabel(sub)
+        s.setProperty("hint", True)
+        s.setStyleSheet("font-size: 12px;")
+        for w in (t, s):
+            w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        col.addWidget(t)
+        col.addWidget(s)
+        lay.addLayout(col, 1)
+        chev = QLabel("‹" if is_rtl() else "›")
+        chev.setProperty("hint", True)
+        chev.setStyleSheet("font-size: 20px;")
+        chev.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        tile.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        lay.addWidget(chev)
+
+
 class SettingsDialog(QDialog):
     changed = Signal()
 
@@ -835,10 +873,28 @@ class SettingsDialog(QDialog):
         self._page_titles = {}
         self._page_list = QWidget()
         self._page_list_lay = QVBoxLayout(self._page_list)
-        self._page_list_lay.setSpacing(6)
+        self._page_list_lay.setSpacing(10)
         self.stack.addWidget(self._page_list)
+        self._page_buttons = {}
+        cards = []
 
-        def page(key, fa_t, en_t, sub_fa, sub_en, glyph):
+        def card():
+            f = QFrame()
+            f.setObjectName("settingsCard")
+            cl = QVBoxLayout(f)
+            cl.setContentsMargins(6, 6, 6, 6)
+            cl.setSpacing(0)
+            self._page_list_lay.addWidget(f)
+            cards.append(cl)
+            return cl
+
+        def row(cl, title, sub, glyph, color, on_click):
+            b = PageRow(title, sub, glyph, color)
+            b.clicked.connect(on_click)
+            cl.addWidget(b)
+            return b
+
+        def page(key, fa_t, en_t, sub_fa, sub_en, glyph, color="#2BA89C", cl=None):
             sc = QScrollArea()
             sc.setWidgetResizable(True)
             sc.setFrameShape(QFrame.Shape.NoFrame)
@@ -849,30 +905,30 @@ class SettingsDialog(QDialog):
             self.stack.addWidget(sc)
             self._pages[key] = sc
             self._page_titles[key] = tr(fa_t, en_t)
-            b = QPushButton(f"{glyph}   {tr(fa_t, en_t)}\n       {tr(sub_fa, sub_en)}")
-            b.setObjectName("settingsPageButton")
-            b.setAutoDefault(False)
-            b.setAccessibleName(tr(fa_t, en_t))
-            b.setStyleSheet("QPushButton#settingsPageButton { text-align: %s; padding: 10px 14px; "
-                            "font-size: 14px; border-radius: 10px; }" % "left")
-            b.clicked.connect(lambda _=False, k=key: self.show_page(k))
-            self._page_list_lay.addWidget(b)
+            self._page_buttons[key] = row(cl, tr(fa_t, en_t), tr(sub_fa, sub_en), glyph, color,
+                                          lambda _=False, k=key: self.show_page(k))
             return sc, pl
 
+        c1 = card()
         self.scroll, lay_cal = page("calendar", "زبان و تقویم", "Language and calendar",
                                     "زبان، تقویم اصلی، تاریخ قمری، تاریخ‌های کوچک",
-                                    "Language, main calendar, Islamic date, small dates", "🌐")
+                                    "Language, main calendar, Islamic date, small dates", "🌐", "#2BA89C", c1)
         _sc, lay_look = page("look", "ظاهر", "Appearance", "پوسته، رنگ‌ها، شفافیت، اندازه",
-                             "Theme, colours, transparency, size", "🎨")
-        _sc, lay_place = page("place", "جای ویجت و رفتار", "Widget position and behaviour",
-                              "پنهان شدن خودکار، کاشی، جای ویجت، اجرا با ویندوز، میان‌بر",
-                              "Auto-hide, tile, position, start with Windows, shortcut", "🖥")
+                             "Theme, colours, transparency, size", "🎨", "#7A5EA8", c1)
         _sc, lay_pray = page("prayer", "اوقات شرعی", "Prayer times", "شهر، روش محاسبه، اوقات نمایش داده‌شده",
-                             "City, method, times shown", "🕌")
+                             "City, method, times shown", "🕌", "#A9883A", c1)
+        _sc, lay_place = page("place", "جای ویجت و رفتار", "Widget position and behaviour",
+                              "یادآوری‌ها، پنهان شدن خودکار، کاشی، جای ویجت، اجرا با ویندوز، میان‌بر",
+                              "Reminders, auto-hide, tile, position, start with Windows, shortcut", "🖥", "#C0763A", c1)
+        c2 = card()
         _sc, lay_notes = page("notes", "یادداشت‌ها و پشتیبان", "Notes and backup",
-                              "پوشه‌ی داده، پشتیبان، خروجی و ورود", "Data folder, backup, export and import", "🗂")
+                              "پوشه‌ی داده، پشتیبان، خروجی و ورود", "Data folder, backup, export and import", "🗂", "#3A8FC0", c2)
         _sc, lay_sync = page("sync", "همگام‌سازی با گوشی", "Phone sync", "وای‌فای، جفت کردن گوشی",
-                             "Wi-Fi, pair a phone", "📶")
+                             "Wi-Fi, pair a phone", "📶", "#1A3A52", c2)
+        c3 = card()
+        from . import __version__
+        row(c3, tr("درباره‌ی مواقیت", "About Mawaqit"), tr("نسخه‌ی ", "Version ") + fa(__version__), "ℹ", "#6B7F8F",
+            lambda _=False: getattr(self.ctrl, "open_about", lambda: None)())
         self._page_list_lay.addStretch(1)
         lay = lay_cal
 
@@ -1129,7 +1185,7 @@ class SettingsDialog(QDialog):
         from .hijri_notice import table_end
         self.hijri_upto = QLabel(tr("تاریخ‌های رسمی قمری تا ", "Official Islamic dates up to ")
                                  + long_date(table_end(), 0, s.primary_cal)[0])
-        self.hijri_upto.setStyleSheet("color: #888;")
+        self.hijri_upto.setProperty("hint", True)
         g0f.addRow("", self.hijri_upto)
         lay_cal.addWidget(gD)
         hk = QHBoxLayout()
@@ -1164,7 +1220,7 @@ class SettingsDialog(QDialog):
                          "To sync two computers, pick a folder kept in sync by a sync service (e.g. Syncthing). "
                          "Notes are merged by ID and the last 10 daily backups are kept."))
         hint.setWordWrap(True)
-        hint.setStyleSheet("color: #777;")
+        hint.setProperty("hint", True)
         v4.addWidget(hint)
         r5 = QHBoxLayout()
         for label, fn in ((tr("مدیریت یادداشت‌ها…", "Manage notes…"), ctrl.open_notes_manager),
@@ -1234,7 +1290,7 @@ class SettingsDialog(QDialog):
                          "Everything stays on your home Wi-Fi and is encrypted; no internet is needed. "
                          "The phone and the PC must be on the same Wi-Fi."))
         hint.setWordWrap(True)
-        hint.setStyleSheet("color: #777;")
+        hint.setProperty("hint", True)
         v.addWidget(hint)
         lay.addWidget(g)
         sync.statusChanged.connect(self._sync_status)
@@ -1470,7 +1526,7 @@ class PairDialog(QDialog):
         info.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         v.addWidget(info)
         self.left = QLabel()
-        self.left.setStyleSheet("color: #777;")
+        self.left.setProperty("hint", True)
         v.addWidget(self.left)
         v.addStretch(1)
         row = QHBoxLayout()
