@@ -974,8 +974,8 @@ class SettingsDialog(QDialog):
         self.wallmode.currentIndexChanged.connect(lambda: self._set("wall_theme_mode", self.wallmode.currentData()))
         self.wallmode_lbl = QLabel(tr("پوسته‌ی رنگ کاغذدیواری:", "Wallpaper-colour theme:"))
         f1.addRow(self.wallmode_lbl, self.wallmode)
-        _wm = lambda: (self.wallmode.setVisible(str(self.theme.currentData()).startswith("wall_")),
-                       self.wallmode_lbl.setVisible(str(self.theme.currentData()).startswith("wall_")))
+        _wm = lambda: (self.wallmode.setVisible(themes.follows_wall(str(self.theme.currentData()))),
+                       self.wallmode_lbl.setVisible(themes.follows_wall(str(self.theme.currentData()))))
         self.theme.currentIndexChanged.connect(_wm)
         _wm()
         self.uitheme = QComboBox()

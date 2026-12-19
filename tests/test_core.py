@@ -101,7 +101,7 @@ class RenameTests(unittest.TestCase):
     def test_version_and_names(self):
         import app
         from app import winapi
-        self.assertEqual(app.__version__, "1.3.2")
+        self.assertEqual(app.__version__, "1.4.0")
         self.assertEqual((app.APP_NAME_EN, app.APP_NAME_FA), ("Mawaqit", "مواقیت"))
         cmd = winapi.firewall_commands(47331, r"C:\\Apps\\Mawaqit\\Mawaqit.exe")
         self.assertIn('delete rule name="Roznegar phone sync"', cmd)
@@ -704,11 +704,32 @@ class TestReminderDateAndThemes(unittest.TestCase):
     def test_themes_and_corner_setting(self):
         from app.settings import SettingsStore
         from app.themes import THEMES
-        self.assertEqual(len(THEMES), 19)
-        # Settings order: default (logo colours), the 2 wallpaper themes, light glass, dark glass, then the rest
-        self.assertEqual(list(THEMES)[:5], ["mawaqit", "wall_glass", "wall_solid", "light_glass", "dark_glass"])
+        self.assertEqual(len(THEMES), 22)
+        # Settings order: the gold design (default in wallpaper colours, light, dark), the old default, the 2
+        # wallpaper themes, light glass, dark glass, then the rest
+        self.assertEqual(list(THEMES)[:8], ["royal_wall", "royal_light", "royal_dark", "mawaqit", "wall_glass",
+                                            "wall_solid", "light_glass", "dark_glass"])
         from app.settings import Settings
-        self.assertEqual(Settings().theme, "mawaqit")
+        self.assertEqual(Settings().theme, "royal_wall")
+        from app import themes
+        self.assertTrue(themes.follows_wall("royal_wall") and not themes.follows_wall("royal_light"))
+        themes.set_wallpaper_color(None)
+        self.assertFalse(themes.resolve("royal_wall").dark)                        # no wallpaper: the light version
+        self.assertTrue(themes.resolve("royal_wall", "dark").dark)
+        themes.set_wallpaper_color((20, 40, 80), (0.08, 0.8))
+        t = themes.resolve("royal_wall")
+        self.assertTrue(t.ornate and t.dark and t.base != THEMES["royal_dark"].base)  # dark wallpaper: dark, its hue
+        themes.set_wallpaper_color((220, 235, 220))
+        self.assertFalse(themes.resolve("royal_wall").dark)
+        themes.set_wallpaper_color(None)
+        # settings saved by 1.3 switch once to the gold design; a later choice stays
+        pth0 = Path(tempfile.mkdtemp()) / "s.json"
+        pth0.write_text(json.dumps({"theme": "dark_glass"}))
+        st0 = SettingsStore(pth0)
+        self.assertEqual(st0.data.theme, "royal_wall")
+        st0.data.theme = "dark_glass"
+        pth0.write_text(json.dumps({"theme": "dark_glass", "design14": True}))
+        self.assertEqual(SettingsStore(pth0).data.theme, "dark_glass")
         for t in THEMES.values():
             self.assertTrue(len(t.base) == 3 and len(t.text) == 4 and t.label and t.label_en)
         pth = Path(tempfile.mkdtemp()) / "s.json"
@@ -776,7 +797,7 @@ class TestWallpaperTheme(unittest.TestCase):
         self.assertFalse(themes.wallpaper_theme("wall_solid", (250, 240, 200), "auto").dark)
         themes.set_wallpaper_color((r, g, b))
         self.assertEqual(themes.resolve("wall_solid", "auto").base, auto.base)
-        self.assertEqual(themes.resolve("nope").key, "mawaqit")
+        self.assertEqual(themes.resolve("nope").key, "royal_wall")
         themes.set_wallpaper_color(None)
         self.assertTrue(themes.resolve("wall_glass").dark)          # no wallpaper: a calm default
 
