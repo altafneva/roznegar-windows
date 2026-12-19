@@ -32,7 +32,7 @@ class ReminderPopup(QDialog):
         self.setMinimumWidth(460)
         lay = QVBoxLayout(self)
         title = QLabel("⏰ " + tr("یادآوری", "Reminder") + f"  {when:%H:%M}")
-        title.setStyleSheet("font-size: 13px; color: #777;")
+        title.setStyleSheet("font-size: 13px;"); title.setProperty("hint", True)
         lay.addWidget(title)
         text = QLabel(note.text)
         text.setWordWrap(True)

@@ -101,7 +101,7 @@ class RenameTests(unittest.TestCase):
     def test_version_and_names(self):
         import app
         from app import winapi
-        self.assertEqual(app.__version__, "1.2.0")
+        self.assertEqual(app.__version__, "1.4.0")
         self.assertEqual((app.APP_NAME_EN, app.APP_NAME_FA), ("Mawaqit", "مواقیت"))
         cmd = winapi.firewall_commands(47331, r"C:\\Apps\\Mawaqit\\Mawaqit.exe")
         self.assertIn('delete rule name="Roznegar phone sync"', cmd)
@@ -704,11 +704,32 @@ class TestReminderDateAndThemes(unittest.TestCase):
     def test_themes_and_corner_setting(self):
         from app.settings import SettingsStore
         from app.themes import THEMES
-        self.assertEqual(len(THEMES), 19)
-        # Settings order: default (logo colours), the 2 wallpaper themes, light glass, dark glass, then the rest
-        self.assertEqual(list(THEMES)[:5], ["mawaqit", "wall_glass", "wall_solid", "light_glass", "dark_glass"])
+        self.assertEqual(len(THEMES), 22)
+        # Settings order: the gold design (default in wallpaper colours, light, dark), the old default, the 2
+        # wallpaper themes, light glass, dark glass, then the rest
+        self.assertEqual(list(THEMES)[:8], ["royal_wall", "royal_light", "royal_dark", "mawaqit", "wall_glass",
+                                            "wall_solid", "light_glass", "dark_glass"])
         from app.settings import Settings
-        self.assertEqual(Settings().theme, "mawaqit")
+        self.assertEqual(Settings().theme, "royal_wall")
+        from app import themes
+        self.assertTrue(themes.follows_wall("royal_wall") and not themes.follows_wall("royal_light"))
+        themes.set_wallpaper_color(None)
+        self.assertFalse(themes.resolve("royal_wall").dark)                        # no wallpaper: the light version
+        self.assertTrue(themes.resolve("royal_wall", "dark").dark)
+        themes.set_wallpaper_color((20, 40, 80), (0.08, 0.8))
+        t = themes.resolve("royal_wall")
+        self.assertTrue(t.ornate and t.dark and t.base != THEMES["royal_dark"].base)  # dark wallpaper: dark, its hue
+        themes.set_wallpaper_color((220, 235, 220))
+        self.assertFalse(themes.resolve("royal_wall").dark)
+        themes.set_wallpaper_color(None)
+        # settings saved by 1.3 switch once to the gold design; a later choice stays
+        pth0 = Path(tempfile.mkdtemp()) / "s.json"
+        pth0.write_text(json.dumps({"theme": "dark_glass"}))
+        st0 = SettingsStore(pth0)
+        self.assertEqual(st0.data.theme, "royal_wall")
+        st0.data.theme = "dark_glass"
+        pth0.write_text(json.dumps({"theme": "dark_glass", "design14": True}))
+        self.assertEqual(SettingsStore(pth0).data.theme, "dark_glass")
         for t in THEMES.values():
             self.assertTrue(len(t.base) == 3 and len(t.text) == 4 and t.label and t.label_en)
         pth = Path(tempfile.mkdtemp()) / "s.json"
@@ -716,6 +737,41 @@ class TestReminderDateAndThemes(unittest.TestCase):
         self.assertEqual(SettingsStore(pth).data.corner_radius, 0)
         pth.write_text(json.dumps({"corner_radius": 99}))
         self.assertEqual(SettingsStore(pth).data.corner_radius, 30)
+
+
+class TestOccasions(unittest.TestCase):
+    def test_27_azar_1405(self):
+        from app import occasions
+        got = occasions.occasions_for(date(2026, 12, 18))          # Friday 27 Azar 1405 (Baad-e Saba shows these)
+        for want in ("شهادت آیت‌الله دکتر محمد مفتح (۱۳۵۸ ه‍.ش)", "روز وحدت حوزه و دانشگاه",
+                     "روز جهان عاری از خشونت و افراطی‌گری"):
+            self.assertIn(want, got)
+        self.assertEqual(len(got), 3)
+
+    def test_rules_and_lunar(self):
+        from app import occasions, jalali
+        from app.hijri import hijri_to_date
+        # eve of the last Wednesday of the year (Tuesday 26 Esfand 1404)
+        self.assertIn("روز تکریم همسایگان (شب آخرین چهارشنبهٔ سال)", occasions.occasions_for(date(2026, 3, 17)))
+        # second Friday of Mehr 1405 = 2 October 2026
+        self.assertTrue(any("اردهال" in x for x in occasions.occasions_for(date(2026, 10, 2))))
+        self.assertFalse(any("اردهال" in x for x in occasions.occasions_for(date(2026, 9, 25))))
+        # Quds day: last Friday of Ramadan 1447
+        quds = [d for d in (date(2026, 2, 18) + timedelta(days=i) for i in range(40))
+                if "روز جهانی قدس (آخرین جمعهٔ رمضان)" in occasions.occasions_for(d)]
+        self.assertEqual(len(quds), 1)
+        self.assertEqual(quds[0].weekday(), 4)
+        # lunar: 13 Rajab is Father's Day; Gregorian: 1 December World AIDS Day
+        self.assertIn("روز پدر", occasions.occasions_for(hijri_to_date(1448, 7, 13)))
+        self.assertIn("روز جهانی مبارزه با ایدز", occasions.occasions_for(date(2027, 12, 1)))
+        # every day of 2026-2027 works, and none is a public-holiday duplicate
+        d = date(2026, 1, 1)
+        while d < date(2028, 1, 1):
+            for x in occasions.occasions_for(d):
+                self.assertNotIn(x, holidays.holidays_for(d))
+            d += timedelta(days=1)
+        for d in (date(622, 7, 7), date(622, 7, 19), date(3600, 12, 31)):     # the calendar's ends don't fail
+            self.assertIsInstance(occasions.occasions_for(d), tuple)
 
 
 class TestWallpaperTheme(unittest.TestCase):
@@ -741,7 +797,7 @@ class TestWallpaperTheme(unittest.TestCase):
         self.assertFalse(themes.wallpaper_theme("wall_solid", (250, 240, 200), "auto").dark)
         themes.set_wallpaper_color((r, g, b))
         self.assertEqual(themes.resolve("wall_solid", "auto").base, auto.base)
-        self.assertEqual(themes.resolve("nope").key, "mawaqit")
+        self.assertEqual(themes.resolve("nope").key, "royal_wall")
         themes.set_wallpaper_color(None)
         self.assertTrue(themes.resolve("wall_glass").dark)          # no wallpaper: a calm default
 

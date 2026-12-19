@@ -7,7 +7,7 @@ from typing import Optional
 
 @dataclass
 class Settings:
-    theme: str = "mawaqit"             # key of themes.THEMES (mawaqit = the logo colours, the default)
+    theme: str = "royal_wall"          # key of themes.THEMES (royal_wall = the 1.4 gold design in wallpaper colours)
     accent: str = "#D6BA78"            # gold of the logo
     accent_follow: Optional[bool] = None   # accent colour follows the wallpaper; None = on for the wallpaper themes only
     note_color: str = "#2BA89C"
@@ -16,6 +16,7 @@ class Settings:
     glass_strength: int = 55           # 0..100
     scale: int = 100                   # percent, 40..160
     show_today_card: bool = True
+    show_occasions: bool = True        # the day's official occasions (روز وحدت حوزه و دانشگاه …) under the date card
     mark_today: bool = True
     always_on_bottom: bool = True
     locked: bool = False
@@ -52,6 +53,7 @@ class Settings:
     square_corners: bool = False       # (old setting, replaced by corner_radius)
     corner_radius: int = 28            # 0 (square) .. 30
     wall_theme_mode: str = "auto"      # wallpaper-colour themes: auto | dark | light
+    design14: bool = True              # False/missing in a settings file from before 1.4: switch once to the gold design
     full_height: bool = False          # stretch from the top of the screen down to the taskbar
     tile_mode: bool = False            # show a small tile that grows into the full calendar when the mouse rests on it
     tile_size: str = "large"           # large (96 px) | xlarge (256 px)
@@ -86,6 +88,8 @@ class SettingsStore:
             d.sync_phones = []
         if not isinstance(d.sync_pc_id, str):
             d.sync_pc_id = ""
+        if "design14" not in raw:          # first start of 1.4 (Altaf 2026-12-19): the new gold design, wallpaper colours
+            d.theme, d.design14 = "royal_wall", True
         if d.wall_theme_mode not in ("auto", "dark", "light"):
             d.wall_theme_mode = "auto"
         if "corner_radius" not in raw and raw.get("square_corners"):
