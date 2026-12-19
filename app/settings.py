@@ -41,8 +41,8 @@ class Settings:
     prayer_isha: bool = False          # also show Isha in the strip
     prayer_hanafi: bool = False        # Asr by the Hanafi rule (shadow = 2x)
     show_cal_solar: bool = True        # small dates of the other calendars (the main calendar is always shown)
-    show_cal_gregorian: bool = True
-    show_cal_hijri: bool = True
+    show_cal_gregorian: bool = False   # Altaf 2026-12-19: only the solar calendar by default
+    show_cal_hijri: bool = False
     ui_theme: str = "light"           # look of dialogs: light | dark | system
     autohide: bool = False             # slide off the screen edge, come back when the mouse touches that edge
     hide_delay: float = 1.0            # seconds after the mouse leaves before an auto-hidden widget slides away
@@ -53,6 +53,7 @@ class Settings:
     square_corners: bool = False       # (old setting, replaced by corner_radius)
     corner_radius: int = 28            # 0 (square) .. 30
     wall_theme_mode: str = "auto"      # wallpaper-colour themes: auto | dark | light
+    cals141: bool = True               # False/missing before 1.4.1: switch once to "solar calendar only"
     design14: bool = True              # False/missing in a settings file from before 1.4: switch once to the gold design
     full_height: bool = False          # stretch from the top of the screen down to the taskbar
     tile_mode: bool = False            # show a small tile that grows into the full calendar when the mouse rests on it
@@ -88,6 +89,9 @@ class SettingsStore:
             d.sync_phones = []
         if not isinstance(d.sync_pc_id, str):
             d.sync_pc_id = ""
+        if "cals141" not in raw:           # 1.4.1 (Altaf): only the solar calendar shown by default
+            d.show_cal_gregorian = d.show_cal_hijri = False
+            d.cals141 = True
         if "design14" not in raw:          # first start of 1.4 (Altaf 2026-12-19): the new gold design, wallpaper colours
             d.theme, d.design14 = "royal_wall", True
         if d.wall_theme_mode not in ("auto", "dark", "light"):

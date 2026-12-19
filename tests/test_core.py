@@ -101,7 +101,7 @@ class RenameTests(unittest.TestCase):
     def test_version_and_names(self):
         import app
         from app import winapi
-        self.assertEqual(app.__version__, "1.4.1")
+        self.assertEqual(app.__version__, "1.4.2")
         self.assertEqual((app.APP_NAME_EN, app.APP_NAME_FA), ("Mawaqit", "مواقیت"))
         cmd = winapi.firewall_commands(47331, r"C:\\Apps\\Mawaqit\\Mawaqit.exe")
         self.assertIn('delete rule name="Roznegar phone sync"', cmd)
@@ -730,6 +730,12 @@ class TestReminderDateAndThemes(unittest.TestCase):
         st0.data.theme = "dark_glass"
         pth0.write_text(json.dumps({"theme": "dark_glass", "design14": True}))
         self.assertEqual(SettingsStore(pth0).data.theme, "dark_glass")
+        # 1.4.1: only the solar calendar's small dates by default; old settings switch once
+        self.assertFalse(Settings().show_cal_hijri or Settings().show_cal_gregorian)
+        pth0.write_text(json.dumps({"show_cal_hijri": True, "show_cal_gregorian": True, "design14": True}))
+        self.assertFalse(SettingsStore(pth0).data.show_cal_hijri)
+        pth0.write_text(json.dumps({"show_cal_hijri": True, "cals141": True, "design14": True}))
+        self.assertTrue(SettingsStore(pth0).data.show_cal_hijri)
         for t in THEMES.values():
             self.assertTrue(len(t.base) == 3 and len(t.text) == 4 and t.label and t.label_en)
         pth = Path(tempfile.mkdtemp()) / "s.json"
