@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QDialog, QApplication, QGraphicsBlurEffect, QGrap
 from dataclasses import dataclass
 
 from . import APP_NAME_EN, APP_NAME_FA
-from . import calview, holidays, i18n, jalali, prayer, winapi
+from . import calview, holidays, i18n, jalali, occasions, prayer, winapi
 from .edgeline import EdgeLine
 from .hijri import hijri_for
 from .repeat import age_on
@@ -30,6 +30,7 @@ RH = 62            # grid row height
 RADIUS = 28
 MAX_EVENT_LINES = 8
 EVENT_LH = 25
+OCC_LH = 24        # one line of the day's occasions box
 TILE_SMALL, TILE_BIG = 96, 256          # tile mode sizes (Explorer's "large" / "extra large" icons)
 TILE_DWELL = 0.15                       # seconds the mouse must rest on the tile before it opens
 TOUCH_IDLE = 8.0                        # touch has no hover: the calendar opened by a tap shrinks after this many
@@ -568,7 +569,7 @@ class CalendarWidget(QWidget):
             self.today = d
             changed = True
         if changed:
-            self.update()
+            self.refresh()          # the new day's occasions box may have another height
 
     # ------------------------------------------------------------------ wallpaper changes
     def _check_wallpaper(self, force=False):
@@ -641,6 +642,16 @@ class CalendarWidget(QWidget):
         y += 34
         self._grid_y = y
         y += rows * RH
+        # the selected day's official occasions, under the grid; its height fits the busiest day of the month,
+        # so picking another day never moves the calendar or resizes the window
+        self._occ_rect, self._occ = None, ()
+        if getattr(s, "show_occasions", True):
+            self._occ = occasions.occasions_for(self.sel, s.hijri_adjust)
+            lines = max([len(self._occ)] + [len(occasions.occasions_for(d, s.hijri_adjust)) for d in days])
+            if lines:
+                h = 12 + lines * OCC_LH
+                self._occ_rect = QRectF(PAD, y + 8, BASE_W - 2 * PAD, h)
+                y += h + 14
         self._ev_y = y + 6
         full = bool(getattr(s, "full_height", False))
         if full:
@@ -884,6 +895,7 @@ class CalendarWidget(QWidget):
         self._draw_prayer(p, t)
         self._draw_title(p, t)
         self._draw_grid(p, t)
+        self._draw_occasions(p, t)
         self._draw_events(p, t)
 
     def _accent(self) -> QColor:
@@ -1000,6 +1012,34 @@ class CalendarWidget(QWidget):
             sx, rx = self._fmt_date(c, td)
             self._text(p, sx, make_font(px, QFont.Weight.Medium), col, QRectF(other_x, r.top() + dy, half, 28),
                        other_align, rtl=rx)
+
+    def _draw_occasions(self, p, t):
+        """The selected day's official occasions (as the official Iranian calendar lists them), one per line."""
+        r = getattr(self, "_occ_rect", None)
+        if r is None:
+            return
+        self._rr(p, r, 16, qcolor(t.card))
+        accent = self._on_theme(self._accent())
+        text = qcolor(t.text)
+        f = make_font(14, QFont.Weight.Medium)
+        fm = QFontMetrics(f)
+        y = r.top() + 6
+        avail = r.width() - 44
+        if not self._occ:
+            self._text(p, tr("مناسبتی برای این روز نیست", "No occasion on this day"), f, qcolor(t.sub),
+                       QRectF(r.left(), y, r.width(), OCC_LH), Qt.AlignmentFlag.AlignCenter)
+            return
+        for name in self._occ:          # Persian titles: always right-aligned, right-to-left (also in English mode)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(accent)
+            p.drawEllipse(QPointF(r.right() - 16, y + OCC_LH / 2), 3, 3)
+            p.setFont(f)
+            p.setPen(text)
+            p.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+            el = fm.elidedText(name, Qt.TextElideMode.ElideRight, int(avail))
+            p.drawText(QRectF(r.left() + 16, y, avail, OCC_LH),
+                       int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter) | int(Qt.TextFlag.TextSingleLine), el)
+            y += OCC_LH
 
     def _prayer_times(self):
         s = self.s

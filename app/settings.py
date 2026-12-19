@@ -16,6 +16,7 @@ class Settings:
     glass_strength: int = 55           # 0..100
     scale: int = 100                   # percent, 40..160
     show_today_card: bool = True
+    show_occasions: bool = True        # the day's official occasions (روز وحدت حوزه و دانشگاه …) under the date card
     mark_today: bool = True
     always_on_bottom: bool = True
     locked: bool = False

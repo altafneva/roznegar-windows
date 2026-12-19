@@ -101,7 +101,7 @@ class RenameTests(unittest.TestCase):
     def test_version_and_names(self):
         import app
         from app import winapi
-        self.assertEqual(app.__version__, "1.3.1")
+        self.assertEqual(app.__version__, "1.3.2")
         self.assertEqual((app.APP_NAME_EN, app.APP_NAME_FA), ("Mawaqit", "مواقیت"))
         cmd = winapi.firewall_commands(47331, r"C:\\Apps\\Mawaqit\\Mawaqit.exe")
         self.assertIn('delete rule name="Roznegar phone sync"', cmd)
@@ -716,6 +716,41 @@ class TestReminderDateAndThemes(unittest.TestCase):
         self.assertEqual(SettingsStore(pth).data.corner_radius, 0)
         pth.write_text(json.dumps({"corner_radius": 99}))
         self.assertEqual(SettingsStore(pth).data.corner_radius, 30)
+
+
+class TestOccasions(unittest.TestCase):
+    def test_27_azar_1405(self):
+        from app import occasions
+        got = occasions.occasions_for(date(2026, 12, 18))          # Friday 27 Azar 1405 (Baad-e Saba shows these)
+        for want in ("شهادت آیت‌الله دکتر محمد مفتح (۱۳۵۸ ه‍.ش)", "روز وحدت حوزه و دانشگاه",
+                     "روز جهان عاری از خشونت و افراطی‌گری"):
+            self.assertIn(want, got)
+        self.assertEqual(len(got), 3)
+
+    def test_rules_and_lunar(self):
+        from app import occasions, jalali
+        from app.hijri import hijri_to_date
+        # eve of the last Wednesday of the year (Tuesday 26 Esfand 1404)
+        self.assertIn("روز تکریم همسایگان (شب آخرین چهارشنبهٔ سال)", occasions.occasions_for(date(2026, 3, 17)))
+        # second Friday of Mehr 1405 = 2 October 2026
+        self.assertTrue(any("اردهال" in x for x in occasions.occasions_for(date(2026, 10, 2))))
+        self.assertFalse(any("اردهال" in x for x in occasions.occasions_for(date(2026, 9, 25))))
+        # Quds day: last Friday of Ramadan 1447
+        quds = [d for d in (date(2026, 2, 18) + timedelta(days=i) for i in range(40))
+                if "روز جهانی قدس (آخرین جمعهٔ رمضان)" in occasions.occasions_for(d)]
+        self.assertEqual(len(quds), 1)
+        self.assertEqual(quds[0].weekday(), 4)
+        # lunar: 13 Rajab is Father's Day; Gregorian: 1 December World AIDS Day
+        self.assertIn("روز پدر", occasions.occasions_for(hijri_to_date(1448, 7, 13)))
+        self.assertIn("روز جهانی مبارزه با ایدز", occasions.occasions_for(date(2027, 12, 1)))
+        # every day of 2026-2027 works, and none is a public-holiday duplicate
+        d = date(2026, 1, 1)
+        while d < date(2028, 1, 1):
+            for x in occasions.occasions_for(d):
+                self.assertNotIn(x, holidays.holidays_for(d))
+            d += timedelta(days=1)
+        for d in (date(622, 7, 7), date(622, 7, 19), date(3600, 12, 31)):     # the calendar's ends don't fail
+            self.assertIsInstance(occasions.occasions_for(d), tuple)
 
 
 class TestWallpaperTheme(unittest.TestCase):

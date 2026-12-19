@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QColo
                                QSlider, QSpinBox, QStackedWidget, QTabWidget, QTableWidget, QTableWidgetItem,
                                QToolButton, QVBoxLayout, QWidget)
 
-from . import calview, holidays, jalali, prayer, repeat, themes
+from . import calview, holidays, jalali, occasions, prayer, repeat, themes
 from .hijri import hijri_for
 from .i18n import layout_dir, tr
 
@@ -190,6 +190,11 @@ class NoteDialog(QDialog):
         self.hol_lab.setStyleSheet("color: #c0392b; font-weight: bold;")
         self.hol_lab.setWordWrap(True)
         lay.addWidget(self.hol_lab)
+        self.occ_lab = QLabel()                   # the day's other official occasions (Persian titles)
+        self.occ_lab.setWordWrap(True)
+        self.occ_lab.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self.occ_lab.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        lay.addWidget(self.occ_lab)
         self._show_day()
 
         lay.addWidget(QLabel(tr("یادداشت‌های این روز (تیک = انجام شد):", "Notes of this day (tick = done):")))
@@ -433,6 +438,9 @@ class NoteDialog(QDialog):
         hol = holidays.holidays_for(d, self.adj)
         self.hol_lab.setText(tr("تعطیل رسمی: ", "Official holiday: ") + " / ".join(hol) if hol else "")
         self.hol_lab.setVisible(bool(hol))
+        occ = occasions.occasions_for(d, self.adj)
+        self.occ_lab.setText("\n".join("• " + x for x in occ))
+        self.occ_lab.setVisible(bool(occ))
 
     # ---------------------------------------------------------------- note date / reminder date
     def _set_roff(self, off: int):
@@ -1153,6 +1161,7 @@ class SettingsDialog(QDialog):
         self.dhl.currentIndexChanged.connect(lambda: self._set("default_highlight", self.dhl.currentData()))
         f1.addRow(tr("نمایش پیش‌فرض یادداشت‌های جدید:", "Default marking for new notes:"), self.dhl)
         for attr, label_fa, label_en in (("show_today_card", "نمایش کارت تاریخ امروز", "Show today's date card"),
+                                         ("show_occasions", "نمایش مناسبت‌های روز", "Show the day's occasions"),
                                          ("mark_today", "مشخص کردن امروز در تقویم", "Mark today in the calendar"),
                                          ("highlight_notes", "برجسته کردن روزهای دارای یادداشت",
                                           "Highlight days that have notes")):
