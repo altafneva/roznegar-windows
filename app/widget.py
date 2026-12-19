@@ -1393,11 +1393,10 @@ class CalendarWidget(QWidget):
             if self._hover == d and not self._in_layer:      # (the cached picture leaves the hover tint out)
                 self._rr(p, rect, 12, QColor(255, 255, 255, 28 if t.dark else 55))
             if hol and orn_:
-                cr = self.mr(rect)
-                rr_ = min(cr.width(), cr.height()) / 2 - 1
+                rr_ = min(cw / 2, RH / 2) - 1
                 p.setPen(QPen(qcolor(t.holiday, 150), 1.3))
                 p.setBrush(qcolor(t.holiday, 30))
-                p.drawEllipse(cr.center(), rr_, rr_)
+                p.drawEllipse(QPointF(self.mx(cx), top + RH / 2), rr_, rr_)
             elif hol:
                 self._rr(p, rect, 12, qcolor(t.holiday, 55), qcolor(t.holiday, 190), 1.4)
             if notes and s.highlight_notes:
@@ -1414,9 +1413,9 @@ class CalendarWidget(QWidget):
                     p.drawEllipse(QPointF(self.mx(rect.left() + 8 + i * 8), rect.top() + 8), 2.8, 2.8)
             today_disc = False
             if orn_:
-                circ = self.mr(rect)
-                rr_ = min(circ.width(), circ.height()) / 2 - 1
-                cc = circ.center()
+                # one round shape around the day number and the small dates (Altaf 2026-12-19 chose the round one)
+                rr_ = min(cw / 2, RH / 2) - 1
+                cc = QPointF(self.mx(cx), top + RH / 2)
                 if is_today and s.mark_today:
                     today_disc = True
                     g = orn.QRadialGradient(cc.x() - rr_ * 0.3, cc.y() - rr_ * 0.4, rr_ * 1.3)
