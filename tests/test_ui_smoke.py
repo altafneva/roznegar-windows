@@ -173,6 +173,14 @@ def main(outdir):
     sd.changed.connect(ctrl._settings_changed)
     ctrl._settings_dlg = sd
     sd.finished.connect(lambda *_: setattr(ctrl, "_settings_dlg", None))
+    # the settings open on a short list of sub-pages; the back button (icon only) returns to it
+    assert sd.current_page == "" and not sd.b_back.isVisibleTo(sd), "settings should open on the page list"
+    assert sd.b_back.text() == "" and not sd.b_back.icon().isNull(), "back button must be an icon without text"
+    for pg in ("calendar", "look", "place", "prayer", "notes", "sync"):
+        sd.show_page(pg)
+        assert sd.current_page == pg and sd.b_back.isVisibleTo(sd)
+        sd.b_back.click()
+        assert sd.current_page == ""
     sd.theme.setCurrentIndex(sd.theme.findData("light_glass"))
     sd.spin.setValue(1)
     sd.pcal.setCurrentIndex(sd.pcal.findData("gregorian"))

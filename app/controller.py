@@ -286,6 +286,7 @@ class Controller(QObject):
         self.open_settings()
         dlg = self._settings_dlg
         if dlg is not None and hasattr(dlg, "spin"):
+            dlg.show_page("calendar")
             dlg.scroll.ensureWidgetVisible(dlg.spin)
             dlg.spin.setFocus()
 

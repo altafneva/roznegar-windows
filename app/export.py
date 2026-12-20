@@ -476,7 +476,7 @@ class ExportDialog(QDialog):
                               "Repeating notes are written once per occurrence in the chosen range. "
                               "Notes already done are left out of the task files."))
         self.note.setWordWrap(True)
-        self.note.setStyleSheet("color: #888;")
+        self.note.setProperty("hint", True)
         lay.addWidget(self.note)
         lay.addStretch(1)
         self._fmt_changed()

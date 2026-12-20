@@ -21,6 +21,11 @@ DARK = dict(bg="#202020", card="#2B2B2B", cardline="#393939", text="#FFFFFF", su
 TEMPLATE = """
 QDialog { background: @bg@; color: @text@; }
 QDialog QLabel { background: transparent; color: @text@; }
+QDialog QLabel[hint="true"] { color: @sub@; }
+QDialog QFrame#settingsCard { background: @card@; border: 1px solid @cardline@; border-radius: 12px; }
+QDialog QPushButton#settingsPageButton { background: transparent; border: none; border-radius: 8px; padding: 0; min-height: 60px;
+    text-align: left; }
+QDialog QPushButton#settingsPageButton:hover { background: @hover@; }
 QDialog QScrollArea { background: transparent; border: none; }
 QDialog QScrollArea > QWidget > QWidget { background: transparent; }
 QDialog QWidget:disabled { color: @dis@; }
@@ -116,6 +121,10 @@ QDialog QProgressBar::chunk { background: @accent@; border-radius: 4px; }
 QDialog QToolButton { background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 4px; color: @text@; }
 QDialog QToolButton:hover { background: @hover@; }
 
+QComboBox QAbstractItemView, QCompleter QAbstractItemView, QListView#qt_completer_popup {
+    background: @menu@; color: @text@; selection-background-color: @accent_soft@; selection-color: @text@; }
+QMessageBox, QInputDialog { background: @bg@; color: @text@; }
+QMessageBox QLabel { color: @text@; }
 QMenu { background: @menu@; color: @text@; border: 1px solid @cardline@; border-radius: 10px; padding: 5px; }
 QMenu::item { padding: 7px 26px; border-radius: 6px; margin: 1px 2px; }
 QMenu::item:selected { background: @hover@; }
@@ -154,6 +163,36 @@ def build_qss(dark: bool, accent: str, rtl: bool) -> str:
     for k, v in pal.items():
         out = out.replace(f"@{k}@", v)
     return out
+
+
+def build_palette(dark: bool, accent: str):
+    """A full palette in the dialog colours (so nothing falls back to black text on a dark background)."""
+    from PySide6.QtGui import QColor, QPalette
+    pal = DARK if dark else LIGHT
+    accent = accent if (accent or "").startswith("#") and len(accent) == 7 else "#2BA7A0"
+    P = QPalette()
+    R = QPalette.ColorRole
+    for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive, QPalette.ColorGroup.Disabled):
+        dis = group == QPalette.ColorGroup.Disabled
+        txt = QColor(pal["dis"] if dis else pal["text"])
+        P.setColor(group, R.Window, QColor(pal["bg"]))
+        P.setColor(group, R.WindowText, txt)
+        P.setColor(group, R.Base, QColor(pal["inbg"]))
+        P.setColor(group, R.AlternateBase, QColor(pal["card"]))
+        P.setColor(group, R.Text, txt)
+        P.setColor(group, R.Button, QColor(pal["btn"]))
+        P.setColor(group, R.ButtonText, txt)
+        P.setColor(group, R.BrightText, QColor("#FFFFFF"))
+        P.setColor(group, R.ToolTipBase, QColor(pal["menu"]))
+        P.setColor(group, R.ToolTipText, QColor(pal["text"]))
+        P.setColor(group, R.PlaceholderText, QColor(pal["sub"]))
+        P.setColor(group, R.Highlight, QColor(accent))
+        P.setColor(group, R.HighlightedText, QColor("#1A1A1A" if _lum(accent) > 160 else "#FFFFFF"))
+        P.setColor(group, R.Link, QColor(accent))
+        for role, key in ((R.Light, "btnhover"), (R.Midlight, "btnline"), (R.Mid, "groove"), (R.Dark, "cardline"),
+                          (R.Shadow, "bg")):
+            P.setColor(group, role, QColor(pal[key]))
+    return P
 
 
 class _DialogPolish(QObject):
@@ -205,6 +244,15 @@ def apply(app: QApplication, ss) -> None:
     from . import i18n
     global _watched
     dark = ui_dark(app, ss)
+    # Windows 11's own style ("windows11") paints some parts (combo-box lists, group titles, item views) with the
+    # system palette and ignores the style sheet, which gave black text on the dark dialogs. Fusion follows the
+    # style sheet everywhere; the palette below covers anything still drawn from it (pop-ups, message boxes).
+    try:
+        if app.style().name().lower() != "fusion":
+            app.setStyle("Fusion")
+    except Exception:
+        pass
+    app.setPalette(build_palette(dark, effective_accent(ss.data, dark)))
     app.setStyleSheet(build_qss(dark, effective_accent(ss.data, dark), i18n.is_fa()))
     if not _watched:
         _watched = True
