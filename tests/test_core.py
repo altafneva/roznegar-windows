@@ -101,7 +101,7 @@ class RenameTests(unittest.TestCase):
     def test_version_and_names(self):
         import app
         from app import winapi
-        self.assertEqual(app.__version__, "1.4.2")
+        self.assertEqual(app.__version__, "1.5.0")
         self.assertEqual((app.APP_NAME_EN, app.APP_NAME_FA), ("Mawaqit", "مواقیت"))
         cmd = winapi.firewall_commands(47331, r"C:\\Apps\\Mawaqit\\Mawaqit.exe")
         self.assertIn('delete rule name="Roznegar phone sync"', cmd)
