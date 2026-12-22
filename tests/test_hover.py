@@ -146,7 +146,8 @@ def main():
     assert w._tile_poll.isActive(), "the tile's hover timer must run"
 
     def is_open():
-        return w._tk == 1.0 and (w.width(), w.height()) == full
+        # (the height can change with the month shown: Dey 1405 and Bahman 1405 have different numbers of weeks)
+        return w._tk == 1.0 and w.width() == full[0] and w.height() > 200
 
     def is_closed():
         return w._tk == 0.0 and (w.width(), w.height()) == (96, 96)
