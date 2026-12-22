@@ -7,6 +7,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["ROZNEGAR_DATA"] = tempfile.mkdtemp()
+os.environ["MAWAQIT_NO_FIRSTRUN"] = "1"           # (the 1.5 first-run questions have their own test)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from PySide6.QtCore import QPoint, Qt  # noqa: E402
@@ -181,7 +182,7 @@ def main(outdir):
         assert sd.current_page == pg and sd.b_back.isVisibleTo(sd)
         sd.b_back.click()
         assert sd.current_page == ""
-    sd.theme.setCurrentIndex(sd.theme.findData("light_glass"))
+    sd.theme.setCurrentIndex(sd.theme.findData("minimal"))
     sd.spin.setValue(1)
     sd.pcal.setCurrentIndex(sd.pcal.findData("gregorian"))
     sd.bgop.setValue(60)
@@ -201,7 +202,7 @@ def main(outdir):
     sd.spin.setValue(1)
     QTest.qWait(900)
     sd.grab().save(str(out / "dialog_settings.png"))
-    assert ctrl.ss.data.theme == "light_glass" and ctrl.ss.data.hijri_adjust == 1
+    assert ctrl.ss.data.theme == "minimal" and ctrl.ss.data.hijri_adjust == 1
     assert ctrl.ss.data.primary_cal == "gregorian" and ctrl.ss.data.bg_opacity == 60 and ctrl.ss.data.widget_opacity == 80
     assert abs(w.windowOpacity() - 0.8) < 0.02
     sd.spin.setValue(0)

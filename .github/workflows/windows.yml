@@ -26,6 +26,7 @@ jobs:
         run: |
           python -X faulthandler tests/test_core.py
           python -X faulthandler tests/test_phonesync.py
+          python -X faulthandler tests/test_pcsync.py
       - name: Hover open / close with the real mouse on a real Windows desktop
         env:
           ROZNEGAR_REAL_MOUSE: "1"

@@ -231,7 +231,10 @@ def system_dark(app=None) -> bool:
 
 
 def ui_dark(app, ss) -> bool:
-    m = getattr(ss.data, "ui_theme", "light")
+    m = getattr(ss.data, "ui_theme", "widget")
+    if m == "widget":                                  # 1.5 default: the same version as the widget (auto by the sun)
+        from . import themes
+        return themes.current(ss.data).dark
     return system_dark(app) if m == "system" else m == "dark"
 
 

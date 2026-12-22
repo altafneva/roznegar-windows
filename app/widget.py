@@ -125,6 +125,7 @@ class CalendarWidget(QWidget):
     dateToolsRequested = Signal(int)     # 0 = converter, 1 = days between
     searchRequested = Signal()
     wallpaperColorChanged = Signal()     # the wallpaper's colours were (re)read
+    lookChanged = Signal()               # light <-> dark changed (moon/sun button, or sunrise / sunset in auto mode)
     weeklyReviewRequested = Signal()
     exportRequested = Signal()
 
@@ -247,9 +248,9 @@ class CalendarWidget(QWidget):
 
     @property
     def theme(self):
-        if themes.follows_wall(self.s.theme):
-            self._wall_color()
-        return themes.resolve(self.s.theme, getattr(self.s, "wall_theme_mode", "auto"))
+        _n, lat, lng, tz = self._prayer_loc()
+        themes.set_location(lat, lng, tz)
+        return themes.current(self.s)
 
     def _wall_color(self):
         """Main colour of the desktop wallpaper (worked out once per wallpaper file). The file is only looked at again
@@ -562,6 +563,7 @@ class CalendarWidget(QWidget):
             self.show()
 
     def _on_tick(self):
+        self._check_look()
         d = date.today()
         changed = False
         if d != self.today:
@@ -571,6 +573,18 @@ class CalendarWidget(QWidget):
             changed = True
         if changed:
             self.refresh()          # the new day's occasions box may have another height
+
+    def _check_look(self):
+        """Automatic light / dark: switch at sunrise and sunset of the prayer-times place."""
+        _n, lat, lng, tz = self._prayer_loc()
+        themes.set_location(lat, lng, tz)
+        dark = self.theme.dark
+        if getattr(self, "_look_dark", None) is None:
+            self._look_dark = dark
+        elif dark != self._look_dark:
+            self._look_dark = dark
+            self.apply_settings()
+            self.lookChanged.emit()
 
     # ------------------------------------------------------------------ wallpaper changes
     def _check_wallpaper(self, force=False):
@@ -647,9 +661,9 @@ class CalendarWidget(QWidget):
         # the selected day's official occasions, under the grid; its height fits the busiest day of the month,
         # so picking another day never moves the calendar or resizes the window
         self._occ_rect, self._occ = None, ()
-        if getattr(s, "show_occasions", True):
-            self._occ = occasions.occasions_for(self.sel, s.hijri_adjust)
-            lines = max([len(self._occ)] + [len(occasions.occasions_for(d, s.hijri_adjust)) for d in days])
+        if getattr(s, "show_occasions", True) or getattr(s, "show_indian", False):
+            self._occ = occasions.day_items(self.sel, s.hijri_adjust, s)
+            lines = max([len(self._occ)] + [len(occasions.day_items(d, s.hijri_adjust, s)) for d in days])
             if lines:
                 h = 12 + lines * OCC_LH
                 self._occ_rect = QRectF(PAD, y + 8, BASE_W - 2 * PAD, h)
@@ -1045,10 +1059,52 @@ class CalendarWidget(QWidget):
                        QRectF(main_rect_x, r.top() + 72, half, 24), main_align, rtl=rtl)
         # the two other calendars
         c1, c2 = calview.others(cal)
+        bx = other_x + 12
         for c, (dy, px, col) in zip((c1, c2), ((24, 17, text), (60, 15, sub))):
             sx, rx = self._fmt_date(c, td)
             self._text(p, sx, make_font(px, QFont.Weight.Medium), col, QRectF(other_x, r.top() + dy, half, 28),
                        other_align, rtl=rx)
+            if c == c2:
+                bx = other_x + min(half - 14, QFontMetrics(make_font(px, QFont.Weight.Medium)).horizontalAdvance(sx) + 26)
+        self._draw_mode_button(p, t, QPointF(bx, r.top() + 74), accent)
+
+    def _draw_mode_button(self, p, t, c, col):
+        """1.5 (Altaf): a small moon / sun button on the home card switches between the light and the dark version.
+        It shows a moon on the light version (tap = dark) and a sun on the dark one (tap = light)."""
+        c = self.mr(QRectF(c.x() - 13, c.y() - 13, 26, 26)).center()
+        rect = QRectF(c.x() - 13, c.y() - 13, 26, 26)
+        self._nav["mode"] = rect
+        hov = self._hover == "mode"
+        p.setPen(QPen(QColor(col.red(), col.green(), col.blue(), 220 if hov else 150), 1.3))
+        p.setBrush(QColor(col.red(), col.green(), col.blue(), 70 if hov else 26))
+        p.drawEllipse(rect)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(col)
+        if t.dark:                                     # sun
+            p.drawEllipse(c, 4.2, 4.2)
+            p.setPen(QPen(col, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            import math
+            for i in range(8):
+                a = i * math.pi / 4
+                p.drawLine(QPointF(c.x() + 6.6 * math.cos(a), c.y() + 6.6 * math.sin(a)),
+                           QPointF(c.x() + 9.0 * math.cos(a), c.y() + 9.0 * math.sin(a)))
+        else:                                          # crescent
+            outer = QPainterPath()
+            outer.addEllipse(c, 7.5, 7.5)
+            cut = QPainterPath()
+            cut.addEllipse(QPointF(c.x() + 4.2, c.y() - 3.2), 6.4, 6.4)
+            p.drawPath(outer.subtracted(cut))
+
+    def toggle_dark(self):
+        """The moon / sun button: the other version, fixed (automatic light/dark is switched off, as on the phone)."""
+        self.s.theme_mode = "light" if self.theme.dark else "dark"
+        try:
+            self.ss.save()
+        except Exception:
+            pass
+        self._look_dark = self.theme.dark
+        self.apply_settings()
+        self.lookChanged.emit()
 
     def _draw_today_ornate(self, p, t):
         """Gold design: medallion with the day number in the middle; weekday and the Islamic (or other) date on the
@@ -1093,6 +1149,7 @@ class CalendarWidget(QWidget):
         if extra:
             self._text(p, extra, make_font(13, QFont.Weight.Medium), qcolor(t.holiday) if hol else self._second(t),
                        QRectF(rx, r.top() + 78, half, 24), ra)
+        self._draw_mode_button(p, t, QPointF(lx + 16, r.top() + 94), gold)
 
     def _draw_occasions(self, p, t):
         """The selected day's official occasions (as the official Iranian calendar lists them), one per line."""
@@ -1132,8 +1189,8 @@ class CalendarWidget(QWidget):
 
     def _prayer_keys(self):
         s = self.s
-        return [k for k in prayer.KEYS if k in prayer.DEFAULT_SHOWN or (k == "asr" and s.prayer_asr)
-                or (k == "isha" and s.prayer_isha)]
+        shown = s.prayer_shown if isinstance(s.prayer_shown, list) else prayer.DEFAULT_SHOWN
+        return [k for k in prayer.KEYS if k in shown] or ["fajr", "dhuhr", "maghrib"]
 
     def _show_cal(self, c):
         """Whether the small dates of calendar c are shown (the main calendar is always shown)."""
@@ -1539,7 +1596,7 @@ class CalendarWidget(QWidget):
         return QPointF((pos.x() - self._coff.x()) / self.sc, (pos.y() - self._coff.y()) / self.sc)
 
     def _hit(self, pt):
-        for name in ("today", "prev", "next", "title"):
+        for name in ("mode", "today", "prev", "next", "title"):
             r = self._nav.get(name)
             if r is not None and r.contains(pt):
                 return name
@@ -1561,6 +1618,8 @@ class CalendarWidget(QWidget):
         tip = ""
         if h == "today":
             tip = tr("رفتن به امروز", "Go to today")
+        elif h == "mode":
+            tip = tr("نسخه‌ی روشن", "Light version") if self.theme.dark else tr("نسخه‌ی تیره", "Dark version")
         if isinstance(h, date):
             adj = self.s.hijri_adjust
             parts = self._day_hol(h) + [
@@ -1620,7 +1679,9 @@ class CalendarWidget(QWidget):
         pt = self._logical(e.position())
         if self._hit(pt) != h:
             return
-        if h == "prev":
+        if h == "mode":
+            self.toggle_dark()
+        elif h == "prev":
             self.shift_month(-1)
         elif h == "next":
             self.shift_month(1)

@@ -112,14 +112,15 @@ METHODS = {
     "makkah": ("ام‌القری (مکه)", "Umm al-Qura (Makkah)", 18.5, None, ("min", 90)),
     "egypt": ("هیئت سنجش مصر", "Egyptian General Authority", 19.5, None, 17.5),
 }
-DEFAULT_METHOD = "tehran"
+DEFAULT_METHOD = "qom"            # 1.5 (Altaf): Leva Research Institute, Qom
 
-KEYS = ("fajr", "sunrise", "dhuhr", "asr", "sunset", "maghrib", "isha")      # order of the strip
-DEFAULT_SHOWN = ("fajr", "sunrise", "dhuhr", "sunset", "maghrib")
+KEYS = ("fajr", "sunrise", "dhuhr", "asr", "sunset", "maghrib", "isha", "midnight")      # order of the strip
+# 1.5 (Altaf 2026-12-22): Subh, Tulu, Zohr, Ghurub, Maghrib, Nime-shab shown by default; the others off
+DEFAULT_SHOWN = ("fajr", "sunrise", "dhuhr", "sunset", "maghrib", "midnight")
 NAMES = {
     "fajr": ("اذان صبح", "Fajr"), "sunrise": ("طلوع", "Sunrise"), "dhuhr": ("اذان ظهر", "Dhuhr"),
     "asr": ("عصر", "Asr"), "sunset": ("غروب", "Sunset"), "maghrib": ("اذان مغرب", "Maghrib"),
-    "isha": ("عشاء", "Isha"),
+    "isha": ("عشاء", "Isha"), "midnight": ("نیمه‌شب شرعی", "Midnight"),
 }
 
 
@@ -194,6 +195,21 @@ def _asr_time(jd, lat, t, factor):
 
 
 def times_for(d: date, lat: float, lng: float, tz: float = IRAN_UTC_OFFSET, method: str = DEFAULT_METHOD,
+              hanafi: bool = False) -> dict:
+    """The day's times plus "midnight" (Islamic midnight, as on the phone: half way from sunset to the next Fajr for
+    the Tehran and Qom methods, else to the next sunrise)."""
+    t = _base_times(d, lat, lng, tz, method, hanafi)
+    if not t:
+        return t
+    nxt = _base_times(d + timedelta(days=1), lat, lng, tz, method, hanafi)
+    end = nxt.get("fajr" if method in ("tehran", "qom") else "sunrise")
+    if end is not None:
+        half = int((end - t["sunset"]).total_seconds() // 2)
+        t["midnight"] = t["sunset"] + timedelta(seconds=(half // 60) * 60)
+    return t
+
+
+def _base_times(d: date, lat: float, lng: float, tz: float = IRAN_UTC_OFFSET, method: str = DEFAULT_METHOD,
               hanafi: bool = False) -> dict:
     """{'fajr','sunrise','dhuhr','asr','sunset','maghrib','isha': datetime} for local date d.
     Asr: shadow = object length (Shafii / Jafari) or twice that (Hanafi)."""

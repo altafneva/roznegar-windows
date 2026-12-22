@@ -15,6 +15,7 @@ from datetime import date
 from pathlib import Path
 
 os.environ["ROZNEGAR_DATA"] = tempfile.mkdtemp()
+os.environ["MAWAQIT_NO_FIRSTRUN"] = "1"           # (the 1.5 first-run questions have their own test)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from PySide6.QtCore import QObject, QPoint, QPointF, QRect, QTimer, Qt, Signal  # noqa: E402

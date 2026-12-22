@@ -11,6 +11,7 @@ from pathlib import Path
 if not (sys.platform == "win32" and os.environ.get("ROZNEGAR_REAL_MOUSE") == "1"):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["ROZNEGAR_DATA"] = tempfile.mkdtemp()
+os.environ["MAWAQIT_NO_FIRSTRUN"] = "1"           # (the 1.5 first-run questions have their own test)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from PySide6.QtCore import QPoint, QRect, Qt  # noqa: E402

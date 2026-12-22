@@ -94,8 +94,8 @@ def main():
     if texts(NEW) != ["note from Roznegar"]:
         fail(f"notes not moved over: {texts(NEW)}")
     s = json.loads((NEW / "settings.json").read_text(encoding="utf-8"))
-    # settings from before 1.4 switch once to the gold design (royal_wall); everything else is kept
-    if s.get("theme") != "royal_wall" or s.get("language") != "en" or s.get("autostart") is not True:
+    # settings from before 1.5 switch once to Yaqut (the 1.5 default); everything else is kept
+    if s.get("theme") != "yaqut" or s.get("language") != "en" or s.get("autostart") is not True:
         fail(f"settings not kept: {s}")
     v = run_value("Mawaqit") or ""
     if "Mawaqit.exe" not in v:
@@ -106,7 +106,7 @@ def main():
     time.sleep(1)
     st = NoteStore(NEW / "notes.json")
     st.add(date(2026, 12, 21), "note added in Mawaqit")
-    s["theme"] = "rose_glass"                     # a theme chosen in 1.4 must survive the upgrade
+    s["theme"] = "minimal"                        # a theme chosen in 1.5 must survive the upgrade
     (NEW / "settings.json").write_text(json.dumps(s), encoding="utf-8")
     subprocess.Popen([str(EXE)])
     time.sleep(8)
@@ -125,7 +125,7 @@ def main():
     if texts(NEW) != ["note added in Mawaqit", "note from Roznegar"]:
         fail(f"notes changed after the upgraded app started: {texts(NEW)}")
     s = json.loads((NEW / "settings.json").read_text(encoding="utf-8"))
-    if s.get("theme") != "rose_glass":
+    if s.get("theme") != "minimal":
         fail(f"the chosen theme was not kept by the upgrade: {s.get('theme')}")
 
     step("uninstall keeps the notes")

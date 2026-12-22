@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QColor, QKeySequence
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QColorDialog, QComboBox,
-                               QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
+                               QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout,
                                QHeaderView, QKeySequenceEdit, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
                                QSlider, QSpinBox, QStackedWidget, QTabWidget, QTableWidget, QTableWidgetItem,
@@ -260,18 +260,15 @@ class NoteDialog(QDialog):
         hrow.addWidget(self.hl, 1)
         fv.addLayout(hrow)
 
-        rrow = QHBoxLayout()
-        self.rem_chk = QCheckBox(tr("یادآوری در ساعت:", "Remind me at:"))
+        # 1.5 (Altaf): the reminder asks for the DATE first (today by default), then the time
+        self.rem_chk = QCheckBox(tr("یادآوری", "Reminder"))
         self.rem_time = TimeBox(9, 0)
         self.rem_time.setEnabled(False)
         self.rem_chk.toggled.connect(self.rem_time.setEnabled)
-        rrow.addWidget(self.rem_chk)
-        rrow.addWidget(self.rem_time)
-        rrow.addStretch(1)
-        fv.addLayout(rrow)
+        self.rem_chk.toggled.connect(self._rem_switched)
         self._roff = 0                           # reminder = this many days before the note's date
         r2row = QHBoxLayout()
-        self.rem_on_lbl = QLabel(tr("در تاریخ:", "On the date:"))
+        self.rem_on_lbl = QLabel(tr("در تاریخ:", "on the date:"))
         self.rem_date = DateInput(d, ss.data.primary_cal, self.adj)
         self.rem_date.changed.connect(self._rem_date_changed)
         self.rem_before = QSpinBox()
@@ -281,12 +278,22 @@ class NoteDialog(QDialog):
         for w in (self.rem_on_lbl, self.rem_date, self.rem_before, self.rem_before_lbl):
             w.setEnabled(False)
             self.rem_chk.toggled.connect(w.setEnabled)
+        r2row.addWidget(self.rem_chk)
         r2row.addWidget(self.rem_on_lbl)
         r2row.addWidget(self.rem_date, 1)
         r2row.addWidget(self.rem_before)
         r2row.addWidget(self.rem_before_lbl)
         r2row.addStretch(1)
         fv.addLayout(r2row)
+        rrow = QHBoxLayout()
+        self.rem_at_lbl = QLabel(tr("در ساعت:", "at:"))
+        self.rem_at_lbl.setEnabled(False)
+        self.rem_chk.toggled.connect(self.rem_at_lbl.setEnabled)
+        rrow.addSpacing(24)
+        rrow.addWidget(self.rem_at_lbl)
+        rrow.addWidget(self.rem_time)
+        rrow.addStretch(1)
+        fv.addLayout(rrow)
         body = QWidget()
         bl = QVBoxLayout(body)
         bl.setContentsMargins(0, 0, 4, 0)
@@ -438,7 +445,7 @@ class NoteDialog(QDialog):
         hol = holidays.holidays_for(d, self.adj)
         self.hol_lab.setText(tr("تعطیل رسمی: ", "Official holiday: ") + " / ".join(hol) if hol else "")
         self.hol_lab.setVisible(bool(hol))
-        occ = occasions.occasions_for(d, self.adj)
+        occ = occasions.day_items(d, self.adj, self.ss.data)
         self.occ_lab.setText("\n".join("• " + x for x in occ))
         self.occ_lab.setVisible(bool(occ))
 
@@ -455,6 +462,16 @@ class NoteDialog(QDialog):
             return
         self._set_roff(self._roff)                   # the reminder keeps its distance to the note
         self._refresh_rule_ui()
+
+    def _rem_switched(self, on):
+        """A new reminder starts on today's date (when the note is today or later), then the time is chosen."""
+        if not on or getattr(self, "_loading", False) or getattr(self, "_loading_rem", False):
+            return
+        if self.kind.currentData() == "none":
+            st = self._start()
+            if st is not None and st >= date.today():
+                self._set_roff((st - date.today()).days)
+        self.rem_time.setFocus()
 
     def _rem_date_changed(self):
         if getattr(self, "_loading_rem", False):
@@ -931,8 +948,8 @@ class SettingsDialog(QDialog):
         c2 = card()
         _sc, lay_notes = page("notes", "یادداشت‌ها و پشتیبان", "Notes and backup",
                               "پوشه‌ی داده، پشتیبان، خروجی و ورود", "Data folder, backup, export and import", "🗂", "#3A8FC0", c2)
-        _sc, lay_sync = page("sync", "همگام‌سازی با گوشی", "Phone sync", "وای‌فای، جفت کردن گوشی",
-                             "Wi-Fi, pair a phone", "📶", "#1A3A52", c2)
+        _sc, lay_sync = page("sync", "همگام‌سازی", "Sync", "وای‌فای، گوشی‌ها و رایانه‌های دیگر",
+                             "Wi-Fi, phones and other PCs", "📶", "#1A3A52", c2)
         c3 = card()
         from . import __version__
         row(c3, tr("درباره‌ی مواقیت", "About Mawaqit"), tr("نسخه‌ی ", "Version ") + fa(__version__), "ℹ", "#6B7F8F",
@@ -967,26 +984,22 @@ class SettingsDialog(QDialog):
         self.theme.currentIndexChanged.connect(lambda: self._theme_picked())
         f1.addRow(tr("پوسته ویجت:", "Widget theme:"), self.theme)
         self.wallmode = QComboBox()
-        for key, fa_t, en_t in (("auto", "خودکار (بر اساس کاغذدیواری)", "Automatic (follows the wallpaper)"),
-                                ("dark", "همیشه تیره", "Always dark"), ("light", "همیشه روشن", "Always light")):
+        for key, fa_t, en_t in (("auto", "خودکار (روز روشن، بعد از غروب تیره)", "Automatic (light by day, dark after sunset)"),
+                                ("light", "همیشه روشن", "Always light"), ("dark", "همیشه تیره", "Always dark")):
             self.wallmode.addItem(tr(fa_t, en_t), key)
-        self.wallmode.setCurrentIndex(max(0, self.wallmode.findData(getattr(s, "wall_theme_mode", "auto"))))
-        self.wallmode.currentIndexChanged.connect(lambda: self._set("wall_theme_mode", self.wallmode.currentData()))
-        self.wallmode_lbl = QLabel(tr("پوسته‌ی رنگ کاغذدیواری:", "Wallpaper-colour theme:"))
+        self.wallmode.setCurrentIndex(max(0, self.wallmode.findData(getattr(s, "theme_mode", "auto"))))
+        self.wallmode.currentIndexChanged.connect(lambda: self._set("theme_mode", self.wallmode.currentData()))
+        self.wallmode_lbl = QLabel(tr("روشن / تیره:", "Light / dark:"))
         f1.addRow(self.wallmode_lbl, self.wallmode)
-        _wm = lambda: (self.wallmode.setVisible(themes.follows_wall(str(self.theme.currentData()))),
-                       self.wallmode_lbl.setVisible(themes.follows_wall(str(self.theme.currentData()))))
-        self.theme.currentIndexChanged.connect(_wm)
-        _wm()
         self.uitheme = QComboBox()
-        for key, fa_t, en_t in (("light", "روشن", "Light"), ("dark", "تیره", "Dark"),
-                                ("system", "مطابق سیستم", "Follow system")):
+        for key, fa_t, en_t in (("widget", "مثل ویجت (پیش‌فرض)", "Same as the widget (default)"), ("light", "روشن", "Light"),
+                                ("dark", "تیره", "Dark"), ("system", "مطابق سیستم", "Follow system")):
             self.uitheme.addItem(tr(fa_t, en_t), key)
-        self.uitheme.setCurrentIndex(max(0, self.uitheme.findData(getattr(s, "ui_theme", "light"))))
+        self.uitheme.setCurrentIndex(max(0, self.uitheme.findData(getattr(s, "ui_theme", "widget"))))
         self.uitheme.currentIndexChanged.connect(lambda: self._set("ui_theme", self.uitheme.currentData()))
         f1.addRow(tr("ظاهر پنجره‌های برنامه:", "Dialog appearance:"), self.uitheme)
         self.b_accent = QPushButton()
-        _swatch(self.b_accent, s.accent)
+        _swatch(self.b_accent, themes.effective_accent(s))
         self.b_accent.clicked.connect(lambda: self._pick("accent", self.b_accent))
         f1.addRow(tr("رنگ تأکید (امروز و آغاز ماه):", "Accent color (today, month starts):"), self.b_accent)
         self.cb_accent_wall = QCheckBox(tr("رنگ تأکید از کاغذدیواری گرفته شود (روی پنجره‌های برنامه هم اثر دارد)",
@@ -1108,9 +1121,18 @@ class SettingsDialog(QDialog):
         self.c_pray.setChecked(s.show_prayer)
         self.c_pray.toggled.connect(lambda v: self._set("show_prayer", v))
         f1.addRow(self.c_pray)
-        for attr, fa_t, en_t in (("prayer_asr", "نمایش اذان عصر", "Also show Asr"),
-                                 ("prayer_isha", "نمایش اذان عشاء", "Also show Isha"),
-                                 ("prayer_hanafi", "عصر به روش حنفی (سایه دو برابر)", "Asr by the Hanafi rule (shadow = 2x)")):
+        shown_box = QWidget()
+        grid = QGridLayout(shown_box)
+        grid.setContentsMargins(0, 0, 0, 0)
+        self.cb_shown = {}
+        for i, k in enumerate(prayer.KEYS):              # 1.5: each time can be shown or hidden
+            cb = QCheckBox(prayer.name(k))
+            cb.setChecked(k in (s.prayer_shown or []))
+            cb.toggled.connect(lambda _v: self._set("prayer_shown", [k for k in prayer.KEYS if self.cb_shown[k].isChecked()]))
+            self.cb_shown[k] = cb
+            grid.addWidget(cb, i // 2, i % 2)
+        f1.addRow(tr("اوقات نمایش داده شده:", "Times shown:"), shown_box)
+        for attr, fa_t, en_t in (("prayer_hanafi", "عصر به روش حنفی (سایه دو برابر)", "Asr by the Hanafi rule (shadow = 2x)"),):
             cb = QCheckBox(tr(fa_t, en_t))
             cb.setChecked(getattr(s, attr))
             cb.toggled.connect(lambda v, a=attr: self._set(a, v))
@@ -1162,6 +1184,8 @@ class SettingsDialog(QDialog):
         f1.addRow(tr("نمایش پیش‌فرض یادداشت‌های جدید:", "Default marking for new notes:"), self.dhl)
         for attr, label_fa, label_en in (("show_today_card", "نمایش کارت تاریخ امروز", "Show today's date card"),
                                          ("show_occasions", "نمایش مناسبت‌های روز", "Show the day's occasions"),
+                                         ("show_indian", "نمایش جشن‌ها و تعطیلات هند (دیوالی، هولی …)",
+                                          "Show Indian festivals and holidays (Diwali, Holi …)"),
                                          ("mark_today", "مشخص کردن امروز در تقویم", "Mark today in the calendar"),
                                          ("highlight_notes", "برجسته کردن روزهای دارای یادداشت",
                                           "Highlight days that have notes")):
@@ -1305,6 +1329,80 @@ class SettingsDialog(QDialog):
         sync.statusChanged.connect(self._sync_status)
         self.finished.connect(lambda *_: self._disconnect_sync())
         self._sync_status()
+        self._build_pc_sync(lay)
+
+    # --- 1.5: other PCs (this PC syncs with them like a phone does; any number of phones and PCs)
+    def _build_pc_sync(self, lay):
+        pcs = getattr(self.ctrl, "pcsync", None)
+        if pcs is None:
+            return
+        self.pcs = pcs
+        g = QGroupBox(tr("همگام‌سازی با رایانه‌های دیگر", "Sync with other PCs"))
+        v = QVBoxLayout(g)
+        hint = QLabel(tr("این رایانه می‌تواند با هر تعداد رایانه‌ی دیگرِ دارای مواقیت جفت شود. همه‌ی گوشی‌ها و رایانه‌ها "
+                         "یادداشت‌های یکسان خواهند داشت.",
+                         "This PC can pair with any number of other PCs that run Mawaqit. All phones and PCs end up "
+                         "with the same notes."))
+        hint.setWordWrap(True)
+        hint.setProperty("hint", True)
+        v.addWidget(hint)
+        self.pc_list = QVBoxLayout()
+        v.addLayout(self.pc_list)
+        r = QHBoxLayout()
+        b = QPushButton(tr("جفت کردن با رایانه‌ی دیگر…", "Pair with another PC…"))
+        b.clicked.connect(self._pair_pc)
+        r.addWidget(b)
+        self.b_pc_now = QPushButton(tr("همگام‌سازی همین حالا", "Sync now"))
+        self.b_pc_now.clicked.connect(pcs.sync_async)
+        r.addWidget(self.b_pc_now)
+        r.addStretch(1)
+        v.addLayout(r)
+        lay.addWidget(g)
+        pcs.statusChanged.connect(self._pc_status)
+        self.finished.connect(lambda *_: self._disconnect_pcs())
+        self._pc_status()
+
+    def _disconnect_pcs(self):
+        try:
+            self.pcs.statusChanged.disconnect(self._pc_status)
+        except (RuntimeError, TypeError):
+            pass
+
+    def _pc_status(self):
+        pcs = self.pcs
+        self.b_pc_now.setEnabled(bool(pcs.peers) and not pcs.busy)
+        self.b_pc_now.setText(tr("در حال همگام‌سازی…", "Syncing…") if pcs.busy else tr("همگام‌سازی همین حالا", "Sync now"))
+        while self.pc_list.count():
+            item = self.pc_list.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+        problems = {"not_found": tr("پیدا نشد", "not found"), "unknown_phone": tr("دوباره جفت کنید", "pair again"),
+                    "bad_key": tr("دوباره جفت کنید", "pair again"), "clock": tr("ساعت دو رایانه فرق دارد", "clocks differ"),
+                    "network": tr("پاسخ نداد", "did not answer")}
+        for peer in pcs.peers:
+            row = QWidget()
+            h = QHBoxLayout(row)
+            h.setContentsMargins(0, 0, 0, 0)
+            txt = f"💻 {peer.get('name', '')} — " + _ago(int(peer.get("last_ok") or 0))
+            if peer.get("problem"):
+                txt += "  ·  " + problems.get(peer["problem"], str(peer["problem"]))
+            h.addWidget(QLabel(txt), 1)
+            b = QPushButton(tr("حذف", "Remove"))
+            b.clicked.connect(lambda _=False, pid=peer.get("pc_id", ""), name=peer.get("name", ""): self._remove_pc(pid, name))
+            h.addWidget(b)
+            self.pc_list.addWidget(row)
+
+    def _remove_pc(self, pid, name):
+        if QMessageBox.question(self, tr("حذف رایانه", "Remove PC"),
+                                tr(f"این رایانه دیگر با «{name}» همگام نمی‌شود تا دوباره جفت شود. ادامه می‌دهید؟",
+                                   f"This PC will stop syncing with “{name}” until it is paired again. Continue?")) \
+                == QMessageBox.StandardButton.Yes:
+            self.pcs.remove(pid)
+
+    def _pair_pc(self):
+        PcPairDialog(self.pcs, self).exec()
+        self._pc_status()
 
     def _disconnect_sync(self):
         try:
@@ -1400,7 +1498,18 @@ class SettingsDialog(QDialog):
         self.b_accent.setEnabled(not v)
         self._set("accent_follow", bool(v))
 
+    def sync_mode(self):
+        """The moon / sun button on the widget changed the light / dark setting: show it here too."""
+        if hasattr(self, "wallmode"):
+            self.wallmode.blockSignals(True)
+            self.wallmode.setCurrentIndex(max(0, self.wallmode.findData(getattr(self.ss.data, "theme_mode", "auto"))))
+            self.wallmode.blockSignals(False)
+
     def _theme_picked(self):
+        if not getattr(self.ss.data, "accent_follow", None):
+            self.ss.data.accent = ""                   # every theme brings its own accent colour
+            if hasattr(self, "b_accent"):
+                _swatch(self.b_accent, themes.effective_accent(self.ss.data))
         self._set("theme", self.theme.currentData())
         if getattr(self.ss.data, "accent_follow", None) is None and hasattr(self, "cb_accent_wall"):
             # the switch was never touched: it follows the theme (on for the wallpaper themes)
@@ -1432,7 +1541,8 @@ class SettingsDialog(QDialog):
         self.ctrl.widget.apply_opacity()
 
     def _pick(self, name, btn):
-        c = QColorDialog.getColor(QColor(getattr(self.ss.data, name)), self, tr("انتخاب رنگ", "Choose color"))
+        cur = getattr(self.ss.data, name) or (themes.effective_accent(self.ss.data) if name == "accent" else "#2BA89C")
+        c = QColorDialog.getColor(QColor(cur), self, tr("انتخاب رنگ", "Choose color"))
         if c.isValid():
             _swatch(btn, c.name())
             self._set(name, c.name())
@@ -1575,3 +1685,112 @@ class PairDialog(QDialog):
         self._timer.stop()
         self.sync.close_pairing()
         super().done(r)
+
+
+class PcPairDialog(QDialog):
+    """1.5: pair this PC with another Mawaqit PC. On the other PC: Settings > Sync > "Pair a phone…" shows a code."""
+
+    def __init__(self, pcs, parent=None):
+        super().__init__(parent)
+        import threading
+        from PySide6.QtCore import QTimer
+        self.pcs = pcs
+        _base(self, tr("جفت کردن با رایانه‌ی دیگر", "Pair with another PC"), 460, 420)
+        v = QVBoxLayout(self)
+        intro = QLabel(tr("در رایانه‌ی دیگر: تنظیمات ← همگام‌سازی ← «جفت کردن گوشی…» را بزنید. سپس آن رایانه را این‌جا "
+                          "انتخاب کنید و کدی را که نشان می‌دهد وارد کنید.",
+                          "On the other PC: Settings > Sync > “Pair a phone…”. Then choose that PC here and type the "
+                          "code it shows."))
+        intro.setWordWrap(True)
+        v.addWidget(intro)
+        self.list = QListWidget()
+        v.addWidget(self.list, 1)
+        self.status = QLabel(tr("در حال جستجو…", "Searching…"))
+        self.status.setProperty("hint", True)
+        v.addWidget(self.status)
+        f = QFormLayout()
+        self.addr = QLineEdit()
+        self.addr.setPlaceholderText(tr("یا نشانی آن را بنویسید، مثلاً 192.168.1.20", "or type its address, e.g. 192.168.1.20"))
+        self.addr.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        f.addRow(tr("نشانی:", "Address:"), self.addr)
+        self.code = QLineEdit()
+        self.code.setMaxLength(8)
+        self.code.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        f.addRow(tr("کد:", "Code:"), self.code)
+        v.addLayout(f)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        self.b_ok = QPushButton(tr("جفت کردن", "Pair"))
+        self.b_ok.setDefault(True)
+        self.b_ok.clicked.connect(self._pair)
+        row.addWidget(self.b_ok)
+        b = QPushButton(tr("بستن", "Close"))
+        b.clicked.connect(self.reject)
+        row.addWidget(b)
+        v.addLayout(row)
+        self._result = None
+        self._found = None
+        self._poll = QTimer(self)
+        self._poll.timeout.connect(self._check)
+        self._poll.start(200)
+        from .pcsync import discover
+
+        def search():
+            self._found = discover(6.0, pcs.my_id())
+        threading.Thread(target=search, daemon=True).start()
+
+    def _check(self):
+        if self._found is not None:
+            found, self._found = self._found, None
+            for pc in found:
+                it = QListWidgetItem(f"💻 {pc['name']}  ({pc['host']})")
+                it.setData(Qt.ItemDataRole.UserRole, (pc["host"], pc["port"]))
+                self.list.addItem(it)
+            if found:
+                self.list.setCurrentRow(0)
+            self.status.setText(tr("رایانه‌ای پیدا نشد. نشانی را بنویسید.", "No PC found. Type its address.") if not found
+                                else "")
+        if self._result is not None:
+            kind, val = self._result
+            self._result = None
+            self.b_ok.setEnabled(True)
+            if kind == "ok":
+                QMessageBox.information(self, tr("جفت شد", "Paired"),
+                                        tr(f"«{val}» جفت شد و از این پس همگام می‌شود.", f"“{val}” is paired and will now sync."))
+                self.pcs.sync_async()
+                self.accept()
+            else:
+                self.status.setText(val)
+
+    def _pair(self):
+        import threading
+        from .phonesync import PORT
+        from .pcsync import SyncFail
+        addr = self.addr.text().strip()
+        if addr:
+            host, _, port = addr.partition(":")
+            target = (host, int(port) if port.isdigit() else PORT)
+        elif self.list.currentItem() is not None:
+            target = self.list.currentItem().data(Qt.ItemDataRole.UserRole)
+        else:
+            self.status.setText(tr("یک رایانه را انتخاب کنید یا نشانی آن را بنویسید.", "Choose a PC or type its address."))
+            return
+        code = re.sub(r"\D", "", self.code.text().translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")))
+        if not code:
+            self.status.setText(tr("کدی را که رایانه‌ی دیگر نشان می‌دهد بنویسید.", "Type the code the other PC shows."))
+            return
+        self.b_ok.setEnabled(False)
+        self.status.setText(tr("در حال جفت کردن…", "Pairing…"))
+
+        def work():
+            try:
+                peer = self.pcs.add(target[0], int(target[1]), code)
+                self._result = ("ok", peer["name"])
+            except SyncFail as e:
+                msg = {"wrong_code": tr("کد درست نیست.", "Wrong code."),
+                       "not_pairing": tr("در آن رایانه «جفت کردن گوشی…» باز نیست.", "“Pair a phone…” is not open on that PC."),
+                       "network": tr("آن رایانه پاسخ نداد.", "That PC did not answer.")}.get(e.kind, str(e))
+                self._result = ("err", msg)
+            except Exception as e:  # noqa: BLE001
+                self._result = ("err", str(e))
+        threading.Thread(target=work, daemon=True).start()

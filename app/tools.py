@@ -243,7 +243,7 @@ class YearCanvas(QWidget):
     def paintEvent(self, _e):
         s = self.ss.data
         from . import themes
-        th = themes.resolve(s.theme, getattr(s, "wall_theme_mode", "auto"), "dark_solid")
+        th = themes.current(s)
         adj = s.hijri_adjust
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)

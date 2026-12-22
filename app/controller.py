@@ -1,6 +1,7 @@
 """Wires the widget, dialogs, tray icon, reminders, hotkey, sync and autostart together."""
 from __future__ import annotations
 
+import os
 import sys
 from datetime import date, datetime
 from pathlib import Path
@@ -81,6 +82,7 @@ class Controller(QObject):
         w.quitRequested.connect(self.quit)
         w.aboutRequested.connect(self.open_about)
         w.wallpaperColorChanged.connect(self._wallpaper_accent_changed)
+        w.lookChanged.connect(self._look_changed)
 
         self.tray = None
         self._tray_key = None
@@ -116,6 +118,9 @@ class Controller(QObject):
         self.phonesync = PhoneSync(self.ss, self.store, parent=self)
         self.phonesync.notesChanged.connect(self._phone_changed_notes)
         self.phonesync.apply()
+        from .pcsync import PcClient                     # 1.5: this PC can also sync with other PCs
+        self.pcsync = PcClient(self.ss, self.store, parent=self)
+        self.pcsync.notesChanged.connect(self._phone_changed_notes)
 
         w.show()
         QTimer.singleShot(1500, self.check_reminders)      # also shows reminders missed while the app was closed
@@ -124,6 +129,16 @@ class Controller(QObject):
         self._notice_timer.timeout.connect(self.check_hijri_notices)
         self._notice_timer.start(3_600_000)
         QTimer.singleShot(5000, self.check_hijri_notices)
+        if not getattr(self.ss.data, "setup15", True) and not os.environ.get("MAWAQIT_NO_FIRSTRUN"):
+            QTimer.singleShot(600, self.open_first_run)
+
+    def open_first_run(self):
+        """1.5: ask once for the place and the prayer-time method (Leva, Qom preselected)."""
+        from .firstrun import FirstRunDialog
+        dlg = FirstRunDialog(self.ss)
+        dlg.done_.connect(lambda: (self.widget.apply_settings(), self._settings_changed()))
+        self._first_dlg = dlg
+        self._show(dlg)
 
     # ---------------------------------------------------------------- data folder / sync
     def _notes_path(self) -> Path:
@@ -378,6 +393,14 @@ class Controller(QObject):
         if themes.accent_follows(self.ss.data):
             style.apply(self.app, self.ss)
             self._update_tray()
+
+    def _look_changed(self):
+        """Light <-> dark of the widget changed: the app's windows follow it (dialog look "same as the widget")."""
+        style.apply(self.app, self.ss)
+        self._update_tray()
+        dlg = getattr(self, "_settings_dlg", None)
+        if dlg is not None and hasattr(dlg, "sync_mode"):
+            dlg.sync_mode()
 
     def _settings_changed(self):
         lang_changed = self.ss.data.language != i18n.lang()

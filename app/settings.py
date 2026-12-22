@@ -7,8 +7,9 @@ from typing import Optional
 
 @dataclass
 class Settings:
-    theme: str = "royal_wall"          # key of themes.THEMES (royal_wall = the 1.4 gold design in wallpaper colours)
-    accent: str = "#D6BA78"            # gold of the logo
+    theme: str = "yaqut"               # 1.5: yaqut (default) | firouzeh | minimal (themes.THEMES)
+    theme_mode: str = "auto"           # auto (light by day, dark after sunset at the prayer-times place) | light | dark
+    accent: str = ""                   # own accent colour '#RRGGBB'; "" = the theme's own accent
     accent_follow: Optional[bool] = None   # accent colour follows the wallpaper; None = on for the wallpaper themes only
     note_color: str = "#2BA89C"
     highlight_notes: bool = True       # master switch for marking days that have notes
@@ -32,18 +33,20 @@ class Settings:
     reminders: bool = True
     show_prayer: bool = False          # prayer-times strip under the date card
     prayer_city: int = 0               # index into prayer.CITIES; -1 = custom location below
-    prayer_method: str = "tehran"      # key of prayer.METHODS
+    prayer_method: str = "qom"         # key of prayer.METHODS (1.5 default: Leva Institute, Qom)
     prayer_custom_name: str = ""
     prayer_lat: float = 28.6139
     prayer_lng: float = 77.2090
     prayer_tz: float = 5.5
-    prayer_asr: bool = False           # also show Asr in the strip
-    prayer_isha: bool = False          # also show Isha in the strip
+    prayer_asr: bool = False           # (before 1.5) also show Asr in the strip
+    prayer_isha: bool = False          # (before 1.5) also show Isha in the strip
+    prayer_shown: list = field(default_factory=lambda: ["fajr", "sunrise", "dhuhr", "sunset", "maghrib", "midnight"])
+    show_indian: bool = False          # Indian festivals and holidays (Diwali, Holi, ...): OFF by default (Altaf)
     prayer_hanafi: bool = False        # Asr by the Hanafi rule (shadow = 2x)
     show_cal_solar: bool = True        # small dates of the other calendars (the main calendar is always shown)
     show_cal_gregorian: bool = False   # Altaf 2026-12-19: only the solar calendar by default
     show_cal_hijri: bool = False
-    ui_theme: str = "light"           # look of dialogs: light | dark | system
+    ui_theme: str = "widget"          # look of dialogs: widget (same as the widget, default) | light | dark | system
     autohide: bool = False             # slide off the screen edge, come back when the mouse touches that edge
     hide_delay: float = 1.0            # seconds after the mouse leaves before an auto-hidden widget slides away
     edge_line: bool = True             # thin line at the screen edge while the widget is auto-hidden
@@ -55,6 +58,8 @@ class Settings:
     wall_theme_mode: str = "auto"      # wallpaper-colour themes: auto | dark | light
     cals141: bool = True               # False/missing before 1.4.1: switch once to "solar calendar only"
     design14: bool = True              # False/missing in a settings file from before 1.4: switch once to the gold design
+    design15: bool = True              # False/missing before 1.5: switch once to Yaqut, automatic light/dark
+    setup15: bool = False              # the first-run questions (place, prayer method) were answered
     full_height: bool = False          # stretch from the top of the screen down to the taskbar
     tile_mode: bool = False            # show a small tile that grows into the full calendar when the mouse rests on it
     tile_size: str = "large"           # large (96 px) | xlarge (256 px)
@@ -63,6 +68,7 @@ class Settings:
     sync_enabled: bool = False         # Wi-Fi sync with the phone app (server on this PC)
     sync_pc_id: str = ""               # random id of this PC, made once
     sync_phones: list = field(default_factory=list)   # paired phones: [{id, name, key (base64), last (epoch ms)}]
+    sync_pcs: list = field(default_factory=list)      # 1.5: other PCs this PC syncs with as a client (app/pcsync.py)
     x: Optional[int] = None
     y: Optional[int] = None
 
@@ -87,15 +93,24 @@ class SettingsStore:
             d.hijri_notice = {}
         if not isinstance(d.sync_phones, list):
             d.sync_phones = []
+        if not isinstance(d.sync_pcs, list):
+            d.sync_pcs = []
         if not isinstance(d.sync_pc_id, str):
             d.sync_pc_id = ""
         if "cals141" not in raw:           # 1.4.1 (Altaf): only the solar calendar shown by default
             d.show_cal_gregorian = d.show_cal_hijri = False
             d.cals141 = True
-        if "design14" not in raw:          # first start of 1.4 (Altaf 2026-12-19): the new gold design, wallpaper colours
-            d.theme, d.design14 = "royal_wall", True
-        if d.wall_theme_mode not in ("auto", "dark", "light"):
-            d.wall_theme_mode = "auto"
+        if "design15" not in raw:          # first start of 1.5 (Altaf 2026-12-22): only 3 themes, Yaqut is the default
+            d.theme, d.theme_mode, d.accent, d.ui_theme, d.design15 = "yaqut", "auto", "", "widget", True
+            if "prayer_shown" not in raw:
+                d.prayer_shown = [k for k in ("fajr", "sunrise", "dhuhr", "asr", "sunset", "maghrib", "isha", "midnight")
+                                  if k not in ("asr", "isha") or raw.get("prayer_" + k)]
+        from .themes import migrate
+        d.theme = migrate(d.theme)
+        if d.theme_mode not in ("auto", "dark", "light"):
+            d.theme_mode = "auto"
+        if not isinstance(d.prayer_shown, list):
+            d.prayer_shown = list(Settings().prayer_shown)
         if "corner_radius" not in raw and raw.get("square_corners"):
             d.corner_radius = 0
         try:

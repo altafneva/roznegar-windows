@@ -537,7 +537,7 @@ class PrayerTests(unittest.TestCase):
     def test_every_city_has_all_times(self):
         from app import prayer
         for fa_, en, lat, lng, tz in prayer.CITIES:
-            self.assertEqual(len(prayer.times_for(date(2026, 12, 21), lat, lng)), 7, en)
+            self.assertEqual(len(prayer.times_for(date(2026, 12, 21), lat, lng)), 8, en)      # + midnight (1.5)
 
 
 class ReviewTests(unittest.TestCase):
@@ -704,39 +704,42 @@ class TestReminderDateAndThemes(unittest.TestCase):
     def test_themes_and_corner_setting(self):
         from app.settings import SettingsStore
         from app.themes import THEMES
-        self.assertEqual(len(THEMES), 22)
-        # Settings order: the gold design (default in wallpaper colours, light, dark), the old default, the 2
-        # wallpaper themes, light glass, dark glass, then the rest
-        self.assertEqual(list(THEMES)[:8], ["royal_wall", "royal_light", "royal_dark", "mawaqit", "wall_glass",
-                                            "wall_solid", "light_glass", "dark_glass"])
+        # 1.5 (Altaf 2026-12-22): exactly 3 themes, Yaqut the default; every older key becomes Yaqut
+        self.assertEqual(list(THEMES), ["yaqut", "firouzeh", "minimal"])
         from app.settings import Settings
-        self.assertEqual(Settings().theme, "royal_wall")
         from app import themes
-        self.assertTrue(themes.follows_wall("royal_wall") and not themes.follows_wall("royal_light"))
-        themes.set_wallpaper_color(None)
-        self.assertFalse(themes.resolve("royal_wall").dark)                        # no wallpaper: the light version
-        self.assertTrue(themes.resolve("royal_wall", "dark").dark)
-        themes.set_wallpaper_color((20, 40, 80), (0.08, 0.8))
-        t = themes.resolve("royal_wall")
-        self.assertTrue(t.ornate and t.dark and t.base != THEMES["royal_dark"].base)  # dark wallpaper: dark, its hue
-        themes.set_wallpaper_color((220, 235, 220))
-        self.assertFalse(themes.resolve("royal_wall").dark)
-        themes.set_wallpaper_color(None)
-        # settings saved by 1.3 switch once to the gold design; a later choice stays
+        self.assertEqual(Settings().theme, "yaqut")
+        self.assertEqual(Settings().theme_mode, "auto")
+        self.assertEqual(Settings().prayer_method, "qom")
+        self.assertEqual(Settings().prayer_shown, ["fajr", "sunrise", "dhuhr", "sunset", "maghrib", "midnight"])
+        self.assertFalse(Settings().show_indian)
+        self.assertEqual(themes.resolve("rose_glass", "light").key, "yaqut")
+        self.assertTrue(themes.resolve("firouzeh", "dark").dark and themes.resolve("firouzeh", "dark").ornate)
+        self.assertFalse(themes.resolve("minimal", "light").dark or themes.resolve("minimal", "light").ornate)
+        # automatic light / dark: by sunrise and sunset at the place (Tehran)
+        themes.set_location(35.6892, 51.3890, 3.5)
+        self.assertFalse(themes.is_night(datetime(2026, 12, 22, 12, 0)))
+        self.assertTrue(themes.is_night(datetime(2026, 12, 22, 21, 0)))
+        self.assertTrue(themes.is_night(datetime(2026, 12, 22, 6, 30)))          # before sunrise (07:11)
+        # settings saved before 1.5 switch once to Yaqut + automatic; a later choice stays
         pth0 = Path(tempfile.mkdtemp()) / "s.json"
-        pth0.write_text(json.dumps({"theme": "dark_glass"}))
+        pth0.write_text(json.dumps({"theme": "royal_dark", "design14": True, "prayer_isha": True, "accent": "#123456"}))
         st0 = SettingsStore(pth0)
-        self.assertEqual(st0.data.theme, "royal_wall")
-        st0.data.theme = "dark_glass"
-        pth0.write_text(json.dumps({"theme": "dark_glass", "design14": True}))
-        self.assertEqual(SettingsStore(pth0).data.theme, "dark_glass")
+        self.assertEqual((st0.data.theme, st0.data.theme_mode, st0.data.accent), ("yaqut", "auto", ""))
+        self.assertIn("isha", st0.data.prayer_shown)
+        self.assertIn("midnight", st0.data.prayer_shown)
+        self.assertFalse(st0.data.setup15)                                        # the first-run questions come once
+        pth0.write_text(json.dumps({"theme": "minimal", "design15": True, "theme_mode": "dark"}))
+        self.assertEqual((SettingsStore(pth0).data.theme, SettingsStore(pth0).data.theme_mode), ("minimal", "dark"))
+        pth0.write_text(json.dumps({"theme": "gold_glass", "design15": True}))
+        self.assertEqual(SettingsStore(pth0).data.theme, "yaqut")
         # 1.4.1: only the solar calendar's small dates by default; old settings switch once
         self.assertFalse(Settings().show_cal_hijri or Settings().show_cal_gregorian)
         pth0.write_text(json.dumps({"show_cal_hijri": True, "show_cal_gregorian": True, "design14": True}))
         self.assertFalse(SettingsStore(pth0).data.show_cal_hijri)
         pth0.write_text(json.dumps({"show_cal_hijri": True, "cals141": True, "design14": True}))
         self.assertTrue(SettingsStore(pth0).data.show_cal_hijri)
-        for t in THEMES.values():
+        for t in themes.VARIANTS.values():
             self.assertTrue(len(t.base) == 3 and len(t.text) == 4 and t.label and t.label_en)
         pth = Path(tempfile.mkdtemp()) / "s.json"
         pth.write_text(json.dumps({"square_corners": True}))
@@ -794,18 +797,7 @@ class TestWallpaperTheme(unittest.TestCase):
         r, g, b = themes.dominant_color(img)
         self.assertTrue(b > 120 and b > r + 60 and b > g + 60, (r, g, b))
         lum = lambda t: 0.299 * t[0] + 0.587 * t[1] + 0.114 * t[2]
-        auto = themes.wallpaper_theme("wall_solid", (r, g, b), "auto")
-        light = themes.wallpaper_theme("wall_solid", (r, g, b), "light")
-        dark = themes.wallpaper_theme("wall_glass", (250, 240, 200), "dark")
-        self.assertTrue(auto.dark and lum(auto.base) < 90 and auto.text[:3] == (255, 255, 255) and not auto.glass)
-        self.assertTrue(not light.dark and lum(light.base) > 200 and lum(light.text) < 80)
-        self.assertTrue(dark.dark and dark.glass and lum(dark.base) < 90)
-        self.assertFalse(themes.wallpaper_theme("wall_solid", (250, 240, 200), "auto").dark)
-        themes.set_wallpaper_color((r, g, b))
-        self.assertEqual(themes.resolve("wall_solid", "auto").base, auto.base)
-        self.assertEqual(themes.resolve("nope").key, "royal_wall")
-        themes.set_wallpaper_color(None)
-        self.assertTrue(themes.resolve("wall_glass").dark)          # no wallpaper: a calm default
+        self.assertEqual(themes.resolve("nope").key, "yaqut")             # 1.5: no wallpaper-colour themes any more
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

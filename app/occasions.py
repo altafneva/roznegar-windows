@@ -72,3 +72,13 @@ def occasions_for(d: date, adjust: int = 0):
         if _rule_hits(r, d, adjust):
             out.append(r[6])
     return tuple(out)
+
+
+def day_items(d: date, adjust: int = 0, s=None) -> tuple:
+    """What the widget lists under the grid for day d: the official occasions (show_occasions) and, when switched on,
+    the Indian festivals (show_indian, 1.5; off by default)."""
+    out = tuple(occasions_for(d, adjust)) if s is None or getattr(s, "show_occasions", True) else ()
+    if s is not None and getattr(s, "show_indian", False):
+        from .indian import festivals_for
+        out += tuple(festivals_for(d, adjust))
+    return out
