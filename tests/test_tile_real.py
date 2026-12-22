@@ -374,7 +374,14 @@ def main():
         ok = open_by_hover()
         click(day_spot(), 0x8, 0x10)
         wait(0.6)
-        click(away2)
+
+        def outside():
+            # a spot on the desktop that is neither the calendar nor the menu (a tall month pushes the menu down to
+            # where away2 is)
+            pop = QApplication.activePopupWidget()
+            left = min(w.geometry().left(), pop.geometry().left() if pop is not None else 10 ** 6)
+            return QPoint(max(scr.left() + 20, left - 60), away2.y())
+        click(M(outside))
         wait(0.3)
         return ok
 
