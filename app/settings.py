@@ -7,7 +7,7 @@ from typing import Optional
 
 @dataclass
 class Settings:
-    theme: str = "yaqut"               # 1.5: yaqut (default) | firouzeh | minimal (themes.THEMES)
+    theme: str = "yaqut"               # yaqut (default) | firouzeh | minimal | wall_glass | wall_solid (themes.THEMES)
     theme_mode: str = "auto"           # auto (light by day, dark after sunset at the prayer-times place) | light | dark
     accent: str = ""                   # own accent colour '#RRGGBB'; "" = the theme's own accent
     accent_follow: Optional[bool] = None   # accent colour follows the wallpaper; None = on for the wallpaper themes only
@@ -101,7 +101,8 @@ class SettingsStore:
             d.show_cal_gregorian = d.show_cal_hijri = False
             d.cals141 = True
         if "design15" not in raw:          # first start of 1.5 (Altaf 2026-12-22): only 3 themes, Yaqut is the default
-            d.theme, d.theme_mode, d.accent, d.ui_theme, d.design15 = "yaqut", "auto", "", "widget", True
+            wall = d.theme in ("wall_glass", "wall_solid")          # 1.6: these two exist again, so keep that choice
+            d.theme, d.theme_mode, d.accent, d.ui_theme, d.design15 = d.theme if wall else "yaqut", "auto", "", "widget", True
             if "prayer_shown" not in raw:
                 d.prayer_shown = [k for k in ("fajr", "sunrise", "dhuhr", "asr", "sunset", "maghrib", "isha", "midnight")
                                   if k not in ("asr", "isha") or raw.get("prayer_" + k)]

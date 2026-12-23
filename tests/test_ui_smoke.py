@@ -212,6 +212,51 @@ def main(outdir):
     QTest.qWait(100)                      # the settings dialog re-opens itself in the new language
     assert ctrl._settings_dlg is not None and ctrl._settings_dlg.windowTitle() == "Settings"
     ctrl._settings_dlg and ctrl._settings_dlg.grab().save(str(out / "dialog_settings_en.png"))
+    # --- 1.6: a wide settings window shows the list beside the page; back to one of them when it is narrow again
+    st_ = ctrl._settings_dlg
+    st_.resize(1200, 700)
+    app.processEvents()
+    assert st_._page_list.isVisibleTo(st_) and st_.stack.currentWidget() is st_._pages["look"]
+    assert not st_.b_back.isVisibleTo(st_)
+    st_.show_page("sync")
+    st_.resize(600, 700)
+    app.processEvents()
+    assert st_.current_page == "sync" and st_.b_back.isVisibleTo(st_)
+    st_.show_page("")
+    assert st_.stack.currentWidget() is st_._page_list
+    # every window has minimize, maximize and close buttons and can be resized
+    from app.dialogs import AboutDialog, PairDialog, PcPairDialog
+    from app.firstrun import FirstRunDialog
+    from app.reminder import NoticeDialog
+    from app.review import ReviewDialog
+    from app.tools import DateToolsDialog, YearViewDialog
+    from app.export import ExportDialog
+    F = Qt.WindowType
+    wins = [st_, NoteDialog(date.today(), ctrl.store, ctrl.ss), NotesManager(ctrl.store, ctrl.ss),
+            AboutDialog(ctrl.about_text(), "."), PairDialog(ctrl.phonesync), PcPairDialog(ctrl.pcsync),
+            FirstRunDialog(ctrl.ss), NoticeDialog("a", "b", [("x", "y")]), ReviewDialog(ctrl.store, ctrl.ss),
+            DateToolsDialog(ctrl.ss), YearViewDialog(ctrl.ss, ctrl.store), ExportDialog(ctrl.store, ctrl.ss, (1405, 8))]
+    for d_ in wins:
+        for flag in (F.WindowMinimizeButtonHint, F.WindowMaximizeButtonHint, F.WindowCloseButtonHint):
+            assert d_.windowFlags() & flag, (type(d_).__name__, flag)
+        assert d_.maximumWidth() > 5000 and d_.maximumHeight() > 5000, type(d_).__name__
+    for d_ in wins[1:]:
+        d_.deleteLater()
+    # the right-click menu: a theme and light / dark can be chosen there; an open settings window follows
+    from app import look
+    menu = w.build_menu()
+    quick = menu.findChild(look._MenuThemes)
+    old = (ctrl.ss.data.theme, ctrl.ss.data.theme_mode)
+    for kind, key, want in (("theme", "wall_glass", ("wall_glass", old[1])), ("mode", "dark", ("wall_glass", "dark")),
+                            ("theme", "firouzeh", ("firouzeh", "dark"))):
+        quick.resize(320, 46)
+        spot = next(r for a, b, r in quick._spots() if (a, b) == (kind, key))
+        QTest.mouseClick(quick, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, spot.center().toPoint())
+        assert (ctrl.ss.data.theme, ctrl.ss.data.theme_mode) == want
+        assert st_.theme.currentData() == want[0] and st_.wallmode.currentData() == want[1]
+    ctrl.pick_theme(*old)
+    menu.deleteLater()
+    app.processEvents()
     # --- automatic positions, hide animation, hide delay, edge line
     import time
     from PySide6.QtCore import QEvent

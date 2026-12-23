@@ -8,10 +8,11 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QPushButton, QRadioButton, QVBoxLayout, QWidget)
+                               QLineEdit, QRadioButton, QVBoxLayout, QWidget)
 
-from . import prayer
-from .i18n import layout_dir, tr
+from . import look, prayer
+from .i18n import tr
+from .look import Card, Header, button
 from .util import resource_path
 
 
@@ -22,25 +23,25 @@ class FirstRunDialog(QDialog):
         super().__init__(parent)
         self.ss = ss
         s = ss.data
-        self.setWindowTitle(tr("به مواقیت خوش آمدید", "Welcome to Mawaqit"))
-        self.setLayoutDirection(layout_dir())
-        self.setMinimumWidth(460)
-        v = QVBoxLayout(self)
-        v.setSpacing(10)
+        look.window(self, tr("به مواقیت خوش آمدید", "Welcome to Mawaqit"), 560, 700)
+        v = look.page(self, Header(tr("به مواقیت خوش آمدید", "Welcome to Mawaqit")))
         top = QHBoxLayout()
+        top.setSpacing(14)
         logo = QLabel()
-        logo.setPixmap(QPixmap(str(resource_path("assets/icon.png"))).scaled(
-            64, 64, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+        pm = QPixmap(str(resource_path("assets/icon.png"))).scaled(
+            128, 128, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        pm.setDevicePixelRatio(2)
+        logo.setPixmap(pm)
         top.addWidget(logo)
-        hello = QLabel("<b style='font-size:18px'>" + tr("به مواقیت خوش آمدید", "Welcome to Mawaqit") + "</b><br>"
-                       + tr("برای اوقات شرعی، مکان و روش محاسبه را انتخاب کنید. بعداً در تنظیمات هم می‌توانید آن‌ها را تغییر دهید.",
-                            "Choose your place and the calculation method for prayer times. You can change them later "
-                            "in Settings."))
+        hello = QLabel(tr("برای اوقات شرعی، مکان و روش محاسبه را انتخاب کنید. بعداً در تنظیمات هم می‌توانید آن‌ها را تغییر دهید.",
+                          "Choose your place and the calculation method for prayer times. You can change them later "
+                          "in Settings."))
         hello.setWordWrap(True)
         top.addWidget(hello, 1)
         v.addLayout(top)
 
-        form = QFormLayout()
+        g1 = Card(tr("مکان", "Place"))
+        form = QFormLayout(g1)
         self.city = QComboBox()
         for i in range(len(prayer.CITIES)):
             self.city.addItem(prayer.city_name(i), i)
@@ -68,22 +69,26 @@ class FirstRunDialog(QDialog):
         cf.addRow(tr("طول جغرافیایی:", "Longitude:"), self.plng)
         cf.addRow(tr("اختلاف ساعت با گرینویچ:", "UTC offset (hours):"), self.ptz)
         form.addRow(self.custom)
-        v.addLayout(form)
+        v.addWidget(g1)
         self.city.currentIndexChanged.connect(self._city)
         self._city()
 
-        v.addWidget(QLabel("<b>" + tr("روش محاسبه‌ی اوقات شرعی", "Prayer time calculation method") + "</b>"))
+        g2 = Card(tr("روش محاسبه‌ی اوقات شرعی", "Prayer time calculation method"))
+        mv = QVBoxLayout(g2)
         self.methods = QButtonGroup(self)
         for i, key in enumerate(prayer.METHODS):
             rb = QRadioButton(prayer.method_name(key))
             rb.setProperty("key", key)
             rb.setChecked(key == "qom")                  # Altaf: Leva Institute, Qom preselected
             self.methods.addButton(rb, i)
-            v.addWidget(rb)
+            mv.addWidget(rb)
+
+        v.addWidget(g2)
+        v.addStretch(1)
 
         row = QHBoxLayout()
         row.addStretch(1)
-        start = QPushButton(tr("شروع", "Start"))
+        start = button(tr("شروع", "Start"), "check", primary=True)
         start.setDefault(True)
         start.clicked.connect(self.accept)
         row.addWidget(start)
@@ -91,7 +96,6 @@ class FirstRunDialog(QDialog):
 
     def _city(self, *_):
         self.custom.setVisible(self.city.currentData() == -1)
-        self.adjustSize()
 
     def _save(self):
         s = self.ss.data

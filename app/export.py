@@ -7,11 +7,11 @@ from pathlib import Path
 from PySide6.QtCore import QMarginsF, QRectF, Qt, QUrl
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QPageLayout, QPageSize, QPainter,
                            QPainterPath, QPdfWriter, QPen)
-from PySide6.QtWidgets import (QCheckBox, QButtonGroup, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel,
-                               QMessageBox, QPushButton, QRadioButton, QVBoxLayout)
+from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel,
+                               QMessageBox, QVBoxLayout)
 
-from . import calview, holidays, repeat
-from .i18n import is_fa, layout_dir, tr
+from . import calview, holidays, look, repeat
+from .i18n import is_fa, tr
 from .util import fa, sat_index, week_col, week_head, weekday_full, weekday_short
 
 NAVY, TEAL, AMBER, CREAM, RED = "#1E2430", "#2BA7A0", "#F2A33A", "#F4F1EA", "#D6454B"
@@ -431,16 +431,15 @@ class ExportDialog(QDialog):
     def __init__(self, store, ss, view, parent=None):
         super().__init__(parent)
         self.store, self.ss, self.view = store, ss, view
-        self.setWindowTitle(tr("خروجی گرفتن", "Export"))
-        self.setLayoutDirection(layout_dir())
-        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
-        self.resize(520, 360)
+        look.window(self, tr("خروجی گرفتن", "Export"), 580, 560)
         cal = ss.data.primary_cal
-        lay = QVBoxLayout(self)
-        lay.addWidget(QLabel(tr("تقویم و یادداشت‌ها را برای چاپ یا ویرایش ذخیره کنید:",
-                                "Save the calendar and your notes for printing or editing:")))
-        row = QHBoxLayout()
-        row.addWidget(QLabel(tr("قالب:", "Format:")))
+        outer = look.page(self, look.Header(tr("خروجی گرفتن", "Export"),
+                                            tr("تقویم و یادداشت‌ها برای چاپ یا ویرایش",
+                                               "The calendar and your notes, for printing or editing")))
+        g1 = look.Card(tr("قالب فایل", "File format"))
+        v1 = QVBoxLayout(g1)
+        g2 = look.Card(tr("چه چیزی ذخیره شود", "What to save"))
+        lay = QVBoxLayout(g2)
         self.fmt = QComboBox()
         self.fmt.addItem(tr("PDF (صفحه‌ی چاپی)", "PDF (printable page)"), "pdf")
         self.fmt.addItem(tr("اکسل (xlsx)", "Excel (xlsx)"), "xlsx")
@@ -448,8 +447,9 @@ class ExportDialog(QDialog):
         self.fmt.addItem(tr("کارها (csv) برای Todoist", "Tasks (.csv) for Todoist"), "todoist")
         self.fmt.addItem(tr("کارها (csv) برای TickTick", "Tasks (.csv) for TickTick"), "ticktick")
         self.fmt.currentIndexChanged.connect(self._fmt_changed)
-        row.addWidget(self.fmt, 1)
-        lay.addLayout(row)
+        v1.addWidget(self.fmt)
+        outer.addWidget(g1)
+        outer.addWidget(g2)
         row = QHBoxLayout()
         row.addWidget(QLabel(tr("بازه:", "Range:")))
         self.scope = QComboBox()
@@ -469,7 +469,7 @@ class ExportDialog(QDialog):
         self.cal.setCurrentIndex(calview.CALS.index(cal))
         row.addWidget(self.cal, 1)
         lay.addLayout(row)
-        self.hol = QCheckBox(tr("مناسبت‌های رسمی هم در فایل تقویم باشد", "Include official holidays in the calendar file"))
+        self.hol = look.Switch(tr("مناسبت‌های رسمی هم در فایل تقویم باشد", "Include official holidays in the calendar file"))
         lay.addWidget(self.hol)
         self.note = QLabel(tr("یادداشت‌های تکرارشونده برای هر بار تکرار در بازه‌ی انتخابی، جداگانه نوشته می‌شوند. "
                               "یادداشت‌های انجام‌شده در فایل کارها نمی‌آیند.",
@@ -478,18 +478,18 @@ class ExportDialog(QDialog):
         self.note.setWordWrap(True)
         self.note.setProperty("hint", True)
         lay.addWidget(self.note)
-        lay.addStretch(1)
+        outer.addStretch(1)
         self._fmt_changed()
         row = QHBoxLayout()
-        go = QPushButton(tr("ساخت فایل…", "Create file…"))
+        go = look.button(tr("ساخت فایل…", "Create file…"), "export", primary=True)
         go.setDefault(True)
         go.clicked.connect(self._go)
-        close = QPushButton(tr("بستن", "Close"))
+        close = look.button(tr("بستن", "Close"))
         close.clicked.connect(self.accept)
         row.addWidget(go)
         row.addStretch(1)
         row.addWidget(close)
-        lay.addLayout(row)
+        outer.addLayout(row)
 
     def _fmt_changed(self):
         ext = self.fmt.currentData()

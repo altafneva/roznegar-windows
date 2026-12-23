@@ -102,6 +102,12 @@ Your notes and settings from the older "IranCalendarWidget" version are copied a
 - Settings > Widget position: Top / Center / Bottom on the Right or Left edge, or Custom. Dragging the widget switches to Custom; "Reset position" returns to the last automatic position.
 - "Show a thin line at the screen edge while hidden" can be turned off; moving the mouse to that edge always brings the widget back.
 
+## 1.6: new look
+- Five themes: Yaqut (default), Firouzeh, Minimal, Wallpaper colour glass and Wallpaper colour simple. Each has a light and a
+  dark version; by default they switch at sunrise and sunset. (Older theme names further down no longer exist.)
+- Settings, notes, the right-click menu and all other windows follow the theme and can be minimized, maximized and resized.
+- Phone pairing with a QR code: Settings > Sync > Pair a phone.
+
 ## Notes, reminders, themes (new)
 - The note dialog has a "Date of the note" field: set it for a new note or change it for an existing one (for a repeating note it is the start of the series).
 - Reminders can be on another date: pick the reminder date for a one-time note, or "days before" for a repeating note. The reminder window shows the event's own date.

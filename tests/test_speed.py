@@ -113,7 +113,7 @@ def main():
     ty, tm, _ = calview.ymd(w.cal, w.today, s.hijri_adjust)
     assert (w.vy, w.vm) == (ty, tm) and w.sel == w.today and "today" not in w._nav
 
-    # --- English layout and every calendar: the button never covers the month title
+    # --- English layout and every calendar: the button never covers the month title or a day
     for lang in ("fa", "en"):
         for cal in ("solar", "gregorian", "hijri"):
             s.language, s.primary_cal = lang, cal
@@ -127,7 +127,9 @@ def main():
                 from app.widget import make_font
                 tw = QFontMetrics(make_font(38, QFont.Weight.Bold)).horizontalAdvance(calview.title(w.cal, w.vy, w.vm))
                 c = w._nav["title"].center().x()
-                assert r.right() <= c - tw / 2 or r.left() >= c + tw / 2, (lang, cal, w.vy, w.vm)
+                beside = r.right() <= c - tw / 2 or r.left() >= c + tw / 2
+                assert beside or r.top() >= w._nav["title"].bottom(), (lang, cal, w.vy, w.vm)
+                assert not any(box.contains(r.center()) for box, _d in w._cells), (lang, cal, w.vy, w.vm)
     print("speed / today-button test OK")
 
 

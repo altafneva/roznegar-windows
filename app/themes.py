@@ -24,10 +24,12 @@ class Theme:
 # 1.5 (Altaf 2026-12-22): exactly three themes, each with a light and a dark version (same colours as the phone):
 # Yaqut (rose / navy, the DEFAULT), Firouzeh (teal / gold, the 1.4 gold design) and Minimal. Every other key from an
 # older settings file becomes Yaqut (migrate()). Light or dark: automatic by the city's sunrise / sunset, or fixed.
+# 1.6 (Altaf 2026-12-23): five themes. The two wallpaper-colour themes of 1.2 are back, wall_glass (the blurred wallpaper
+# shines through) and wall_solid (one plain colour), now also with a light and a dark version that follow the sun.
 def _t(key, fa_, en, dark, base, text, sub, hol, card, border, ornate, gold, teal, accent):
     a = 255
     return Theme(key, fa_, en, False, dark, base, text + (a,), sub + (a,), hol + (a,),
-                 (gold if ornate else text) + (60 if ornate else 40,), card + (235,), border + (200,), ornate, gold + (a,),
+                 (gold if ornate else text) + (60 if ornate else 40,), card + (235,), border + (200 if ornate else 46,), ornate, gold + (a,),
                  teal + (a,), accent)
 
 
@@ -51,13 +53,27 @@ VARIANTS = {
                           (240, 123, 108), (31, 38, 48), (236, 237, 239), False, (216, 154, 106), (79, 179, 168),
                           (216, 154, 106)),
 }
-THEMES = {k: VARIANTS[(k, False)] for k in ("yaqut", "firouzeh", "minimal")}      # the list shown in Settings
+def _wall(key, fa_, en, glass, dark):
+    """Placeholder colours of a wallpaper theme (used until the wallpaper has been read)."""
+    if dark:
+        return Theme(key, fa_, en, glass, True, (30, 44, 70), (255, 255, 255, 255), (255, 255, 255, 180),
+                     (255, 128, 128, 255), (255, 255, 255, 42), (255, 255, 255, 40), (255, 255, 255, 90))
+    return Theme(key, fa_, en, glass, False, (228, 233, 241), (24, 34, 54, 255), (24, 34, 54, 185),
+                 (184, 48, 38, 255), (24, 34, 54, 42), (255, 255, 255, 110), (70, 90, 130, 110))
+
+
+for _k, _fa, _en, _g in (("wall_glass", "رنگ کاغذدیواری، شیشه‌ای", "Wallpaper colour, glass", True),
+                         ("wall_solid", "رنگ کاغذدیواری، ساده", "Wallpaper colour, simple", False)):
+    for _d in (False, True):
+        VARIANTS[(_k, _d)] = _wall(_k, _fa, _en, _g, _d)
+
+THEMES = {k: VARIANTS[(k, False)] for k in ("yaqut", "firouzeh", "minimal", "wall_glass", "wall_solid")}   # Settings list
 DEFAULT_THEME = "yaqut"
-WALL_KEYS = ()                         # (1.5: no theme takes its colours from the wallpaper any more)
+WALL_KEYS = ("wall_glass", "wall_solid")       # these take their colours from the wallpaper
 
 
 def migrate(key) -> str:
-    """Theme key of 1.5 for any key from an older settings file (every removed theme becomes Yaqut)."""
+    """Theme key in use now for any key from an older settings file (every removed theme becomes Yaqut)."""
     key = str(key or "")
     if key in THEMES:
         return key
@@ -180,7 +196,7 @@ def set_wallpaper_color(rgb, accent=None):
 def accent_follows(s) -> bool:
     """Does the accent colour follow the wallpaper? Own switch; when never set it is on for the wallpaper themes."""
     f = getattr(s, "accent_follow", None)
-    return False if f is None else bool(f)
+    return follows_wall(migrate(getattr(s, "theme", ""))) if f is None else bool(f)
 
 
 def accent_from_wallpaper(s) -> bool:
@@ -199,6 +215,8 @@ def effective_accent(s, dark=None) -> str:
         return "#%02X%02X%02X" % (round(r * 255), round(g * 255), round(b * 255))
     if getattr(s, "accent", ""):
         return s.accent
+    if follows_wall(migrate(getattr(s, "theme", ""))):          # a grey wallpaper has no accent: a calm blue
+        return "#7FB2F0" if (current(s).dark if dark is None else dark) else "#2F6DB5"
     return "#%02X%02X%02X" % tuple(current(s).accent[:3])
 
 
@@ -206,4 +224,42 @@ def resolve(key: str, mode: str = "auto", fallback: str = DEFAULT_THEME) -> Them
     """The Theme for a settings key and a light/dark mode (auto = by sunrise / sunset)."""
     key = migrate(key)
     dark = mode == "dark" or (mode not in ("light", "dark") and is_night())
-    return VARIANTS[(key, dark)]
+    return wallpaper_theme(key, dark) if key in WALL_KEYS else VARIANTS[(key, dark)]
+
+
+_made = {}
+
+
+def wall_is_dark() -> bool:
+    r, g, b = _wall_rgb or (30, 44, 70)
+    return 0.299 * r + 0.587 * g + 0.114 * b < 140
+
+
+def wallpaper_theme(key: str, dark: bool) -> Theme:
+    """The wallpaper theme in a shade of the wallpaper's main colour (deep for the dark version, pale for the light)."""
+    src = VARIANTS[(key, dark)]
+    if not _wall_rgb:
+        return src
+    ck = (key, _wall_rgb, dark)
+    if ck in _made:
+        return _made[ck]
+    h, l, s = colorsys.rgb_to_hls(*(c / 255.0 for c in _wall_rgb))
+
+    def shade(ll, ss):
+        return tuple(round(c * 255) for c in colorsys.hls_to_rgb(h, max(0.0, min(1.0, ll)), max(0.0, min(1.0, ss))))
+    if dark:
+        base = shade(max(0.12, min(0.22, l * 0.62)), min(s, 0.50))
+        text, hol = (255, 255, 255), (255, 138, 138)
+        step = shade(0.62, min(1.0, s + 0.1))
+        card, border = step + (62,), step + (112,)
+    else:
+        base = shade(max(0.88, min(0.93, 0.82 + l * 0.14)), min(s, 0.50))
+        text, hol = shade(0.17, min(s, 0.45)), (184, 48, 38)
+        step = shade(0.48, min(s, 0.60))
+        card, border = (255, 255, 255, 120), step + (120,)
+    t = dataclasses.replace(src, base=base, text=text + (255,), sub=text + (185,), holiday=hol + (255,), line=text + (42,),
+                            card=card, border=border, accent=step)
+    if len(_made) > 40:
+        _made.clear()
+    _made[ck] = t
+    return t

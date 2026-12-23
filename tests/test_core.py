@@ -101,7 +101,7 @@ class RenameTests(unittest.TestCase):
     def test_version_and_names(self):
         import app
         from app import winapi
-        self.assertEqual(app.__version__, "1.5.0")
+        self.assertEqual(app.__version__, "1.6.0")
         self.assertEqual((app.APP_NAME_EN, app.APP_NAME_FA), ("Mawaqit", "مواقیت"))
         cmd = winapi.firewall_commands(47331, r"C:\\Apps\\Mawaqit\\Mawaqit.exe")
         self.assertIn('delete rule name="Roznegar phone sync"', cmd)
@@ -704,8 +704,8 @@ class TestReminderDateAndThemes(unittest.TestCase):
     def test_themes_and_corner_setting(self):
         from app.settings import SettingsStore
         from app.themes import THEMES
-        # 1.5 (Altaf 2026-12-22): exactly 3 themes, Yaqut the default; every older key becomes Yaqut
-        self.assertEqual(list(THEMES), ["yaqut", "firouzeh", "minimal"])
+        # 1.6 (Altaf 2026-12-22): exactly 5 themes, Yaqut the default; every older key becomes Yaqut
+        self.assertEqual(list(THEMES), ["yaqut", "firouzeh", "minimal", "wall_glass", "wall_solid"])
         from app.settings import Settings
         from app import themes
         self.assertEqual(Settings().theme, "yaqut")
@@ -733,6 +733,8 @@ class TestReminderDateAndThemes(unittest.TestCase):
         self.assertEqual((SettingsStore(pth0).data.theme, SettingsStore(pth0).data.theme_mode), ("minimal", "dark"))
         pth0.write_text(json.dumps({"theme": "gold_glass", "design15": True}))
         self.assertEqual(SettingsStore(pth0).data.theme, "yaqut")
+        pth0.write_text(json.dumps({"theme": "wall_solid", "design15": True}))
+        self.assertEqual(SettingsStore(pth0).data.theme, "wall_solid")
         # 1.4.1: only the solar calendar's small dates by default; old settings switch once
         self.assertFalse(Settings().show_cal_hijri or Settings().show_cal_gregorian)
         pth0.write_text(json.dumps({"show_cal_hijri": True, "show_cal_gregorian": True, "design14": True}))
@@ -797,7 +799,22 @@ class TestWallpaperTheme(unittest.TestCase):
         r, g, b = themes.dominant_color(img)
         self.assertTrue(b > 120 and b > r + 60 and b > g + 60, (r, g, b))
         lum = lambda t: 0.299 * t[0] + 0.587 * t[1] + 0.114 * t[2]
-        self.assertEqual(themes.resolve("nope").key, "yaqut")             # 1.5: no wallpaper-colour themes any more
+        self.assertEqual(themes.resolve("nope").key, "yaqut")
+        # 1.6: the two wallpaper themes, light and dark; readable text on every wallpaper colour
+        try:
+            for wall in ((20, 60, 160), (250, 240, 60), (128, 128, 128), (0, 0, 0), (255, 255, 255)):
+                themes.set_wallpaper_color(wall)
+                for key in ("wall_glass", "wall_solid"):
+                    self.assertTrue(themes.follows_wall(key))
+                    light, dark = themes.wallpaper_theme(key, False), themes.wallpaper_theme(key, True)
+                    self.assertEqual((light.dark, dark.dark), (False, True))
+                    self.assertEqual(light.glass, key == "wall_glass")
+                    self.assertGreater(lum(light.base) - lum(light.text), 90)
+                    self.assertGreater(lum(dark.text) - lum(dark.base), 90)
+        finally:
+            themes.set_wallpaper_color(None)
+        self.assertFalse(themes.follows_wall("yaqut"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
