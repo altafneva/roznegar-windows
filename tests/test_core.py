@@ -101,7 +101,7 @@ class RenameTests(unittest.TestCase):
     def test_version_and_names(self):
         import app
         from app import winapi
-        self.assertEqual(app.__version__, "1.2.0")
+        self.assertEqual(app.__version__, "1.6.2")
         self.assertEqual((app.APP_NAME_EN, app.APP_NAME_FA), ("Mawaqit", "مواقیت"))
         cmd = winapi.firewall_commands(47331, r"C:\\Apps\\Mawaqit\\Mawaqit.exe")
         self.assertIn('delete rule name="Roznegar phone sync"', cmd)
@@ -537,7 +537,7 @@ class PrayerTests(unittest.TestCase):
     def test_every_city_has_all_times(self):
         from app import prayer
         for fa_, en, lat, lng, tz in prayer.CITIES:
-            self.assertEqual(len(prayer.times_for(date(2026, 12, 21), lat, lng)), 7, en)
+            self.assertEqual(len(prayer.times_for(date(2026, 12, 21), lat, lng)), 8, en)      # + midnight (1.5)
 
 
 class ReviewTests(unittest.TestCase):
@@ -704,18 +704,92 @@ class TestReminderDateAndThemes(unittest.TestCase):
     def test_themes_and_corner_setting(self):
         from app.settings import SettingsStore
         from app.themes import THEMES
-        self.assertEqual(len(THEMES), 19)
-        # Settings order: default (logo colours), the 2 wallpaper themes, light glass, dark glass, then the rest
-        self.assertEqual(list(THEMES)[:5], ["mawaqit", "wall_glass", "wall_solid", "light_glass", "dark_glass"])
+        # 1.6 (Altaf 2026-12-22): exactly 5 themes. 1.6.2: Firouzeh is the default
+        self.assertEqual(list(THEMES), ["firouzeh", "yaqut", "minimal", "wall_glass", "wall_solid"])
         from app.settings import Settings
-        self.assertEqual(Settings().theme, "mawaqit")
-        for t in THEMES.values():
+        from app import themes
+        self.assertEqual(Settings().theme, "firouzeh")
+        self.assertEqual(Settings().theme_mode, "auto")
+        self.assertEqual(Settings().prayer_method, "qom")
+        self.assertEqual(Settings().prayer_shown, ["fajr", "sunrise", "dhuhr", "sunset", "maghrib", "midnight"])
+        self.assertFalse(Settings().show_indian)
+        self.assertEqual(themes.resolve("rose_glass", "light").key, "firouzeh")
+        self.assertTrue(themes.resolve("firouzeh", "dark").dark and themes.resolve("firouzeh", "dark").ornate)
+        self.assertFalse(themes.resolve("minimal", "light").dark or themes.resolve("minimal", "light").ornate)
+        # automatic light / dark: by sunrise and sunset at the place (Tehran)
+        themes.set_location(35.6892, 51.3890, 3.5)
+        self.assertFalse(themes.is_night(datetime(2026, 12, 22, 12, 0)))
+        self.assertTrue(themes.is_night(datetime(2026, 12, 22, 21, 0)))
+        self.assertTrue(themes.is_night(datetime(2026, 12, 22, 6, 30)))          # before sunrise (07:11)
+        # settings saved before 1.5 switch once to the default + automatic; a later choice stays
+        pth0 = Path(tempfile.mkdtemp()) / "s.json"
+        pth0.write_text(json.dumps({"theme": "royal_dark", "design14": True, "prayer_isha": True, "accent": "#123456"}))
+        st0 = SettingsStore(pth0)
+        self.assertEqual((st0.data.theme, st0.data.theme_mode, st0.data.accent), ("firouzeh", "auto", ""))
+        self.assertIn("isha", st0.data.prayer_shown)
+        self.assertIn("midnight", st0.data.prayer_shown)
+        self.assertFalse(st0.data.setup15)                                        # the first-run questions come once
+        pth0.write_text(json.dumps({"theme": "minimal", "design15": True, "theme_mode": "dark"}))
+        self.assertEqual((SettingsStore(pth0).data.theme, SettingsStore(pth0).data.theme_mode), ("minimal", "dark"))
+        pth0.write_text(json.dumps({"theme": "gold_glass", "design15": True}))
+        self.assertEqual(SettingsStore(pth0).data.theme, "firouzeh")
+        # 1.6.2: the old default switches once to the new one; Yaqut chosen after that stays
+        pth0.write_text(json.dumps({"theme": "yaqut", "design15": True, "theme_mode": "dark"}))
+        st1 = SettingsStore(pth0)
+        self.assertEqual((st1.data.theme, st1.data.theme_mode), ("firouzeh", "dark"))
+        st1.data.theme = "yaqut"
+        st1.save()
+        self.assertEqual(SettingsStore(pth0).data.theme, "yaqut")
+        pth0.write_text(json.dumps({"theme": "wall_solid", "design15": True}))
+        self.assertEqual(SettingsStore(pth0).data.theme, "wall_solid")
+        # 1.4.1: only the solar calendar's small dates by default; old settings switch once
+        self.assertFalse(Settings().show_cal_hijri or Settings().show_cal_gregorian)
+        pth0.write_text(json.dumps({"show_cal_hijri": True, "show_cal_gregorian": True, "design14": True}))
+        self.assertFalse(SettingsStore(pth0).data.show_cal_hijri)
+        pth0.write_text(json.dumps({"show_cal_hijri": True, "cals141": True, "design14": True}))
+        self.assertTrue(SettingsStore(pth0).data.show_cal_hijri)
+        for t in themes.VARIANTS.values():
             self.assertTrue(len(t.base) == 3 and len(t.text) == 4 and t.label and t.label_en)
         pth = Path(tempfile.mkdtemp()) / "s.json"
         pth.write_text(json.dumps({"square_corners": True}))
         self.assertEqual(SettingsStore(pth).data.corner_radius, 0)
         pth.write_text(json.dumps({"corner_radius": 99}))
         self.assertEqual(SettingsStore(pth).data.corner_radius, 30)
+
+
+class TestOccasions(unittest.TestCase):
+    def test_27_azar_1405(self):
+        from app import occasions
+        got = occasions.occasions_for(date(2026, 12, 18))          # Friday 27 Azar 1405 (Baad-e Saba shows these)
+        for want in ("شهادت آیت‌الله دکتر محمد مفتح (۱۳۵۸ ه‍.ش)", "روز وحدت حوزه و دانشگاه",
+                     "روز جهان عاری از خشونت و افراطی‌گری"):
+            self.assertIn(want, got)
+        self.assertEqual(len(got), 3)
+
+    def test_rules_and_lunar(self):
+        from app import occasions, jalali
+        from app.hijri import hijri_to_date
+        # eve of the last Wednesday of the year (Tuesday 26 Esfand 1404)
+        self.assertIn("روز تکریم همسایگان (شب آخرین چهارشنبهٔ سال)", occasions.occasions_for(date(2026, 3, 17)))
+        # second Friday of Mehr 1405 = 2 October 2026
+        self.assertTrue(any("اردهال" in x for x in occasions.occasions_for(date(2026, 10, 2))))
+        self.assertFalse(any("اردهال" in x for x in occasions.occasions_for(date(2026, 9, 25))))
+        # Quds day: last Friday of Ramadan 1447
+        quds = [d for d in (date(2026, 2, 18) + timedelta(days=i) for i in range(40))
+                if "روز جهانی قدس (آخرین جمعهٔ رمضان)" in occasions.occasions_for(d)]
+        self.assertEqual(len(quds), 1)
+        self.assertEqual(quds[0].weekday(), 4)
+        # lunar: 13 Rajab is Father's Day; Gregorian: 1 December World AIDS Day
+        self.assertIn("روز پدر", occasions.occasions_for(hijri_to_date(1448, 7, 13)))
+        self.assertIn("روز جهانی مبارزه با ایدز", occasions.occasions_for(date(2027, 12, 1)))
+        # every day of 2026-2027 works, and none is a public-holiday duplicate
+        d = date(2026, 1, 1)
+        while d < date(2028, 1, 1):
+            for x in occasions.occasions_for(d):
+                self.assertNotIn(x, holidays.holidays_for(d))
+            d += timedelta(days=1)
+        for d in (date(622, 7, 7), date(622, 7, 19), date(3600, 12, 31)):     # the calendar's ends don't fail
+            self.assertIsInstance(occasions.occasions_for(d), tuple)
 
 
 class TestWallpaperTheme(unittest.TestCase):
@@ -732,18 +806,22 @@ class TestWallpaperTheme(unittest.TestCase):
         r, g, b = themes.dominant_color(img)
         self.assertTrue(b > 120 and b > r + 60 and b > g + 60, (r, g, b))
         lum = lambda t: 0.299 * t[0] + 0.587 * t[1] + 0.114 * t[2]
-        auto = themes.wallpaper_theme("wall_solid", (r, g, b), "auto")
-        light = themes.wallpaper_theme("wall_solid", (r, g, b), "light")
-        dark = themes.wallpaper_theme("wall_glass", (250, 240, 200), "dark")
-        self.assertTrue(auto.dark and lum(auto.base) < 90 and auto.text[:3] == (255, 255, 255) and not auto.glass)
-        self.assertTrue(not light.dark and lum(light.base) > 200 and lum(light.text) < 80)
-        self.assertTrue(dark.dark and dark.glass and lum(dark.base) < 90)
-        self.assertFalse(themes.wallpaper_theme("wall_solid", (250, 240, 200), "auto").dark)
-        themes.set_wallpaper_color((r, g, b))
-        self.assertEqual(themes.resolve("wall_solid", "auto").base, auto.base)
-        self.assertEqual(themes.resolve("nope").key, "mawaqit")
-        themes.set_wallpaper_color(None)
-        self.assertTrue(themes.resolve("wall_glass").dark)          # no wallpaper: a calm default
+        self.assertEqual(themes.resolve("nope").key, "firouzeh")
+        # 1.6: the two wallpaper themes, light and dark; readable text on every wallpaper colour
+        try:
+            for wall in ((20, 60, 160), (250, 240, 60), (128, 128, 128), (0, 0, 0), (255, 255, 255)):
+                themes.set_wallpaper_color(wall)
+                for key in ("wall_glass", "wall_solid"):
+                    self.assertTrue(themes.follows_wall(key))
+                    light, dark = themes.wallpaper_theme(key, False), themes.wallpaper_theme(key, True)
+                    self.assertEqual((light.dark, dark.dark), (False, True))
+                    self.assertEqual(light.glass, key == "wall_glass")
+                    self.assertGreater(lum(light.base) - lum(light.text), 90)
+                    self.assertGreater(lum(dark.text) - lum(dark.base), 90)
+        finally:
+            themes.set_wallpaper_color(None)
+        self.assertFalse(themes.follows_wall("yaqut"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

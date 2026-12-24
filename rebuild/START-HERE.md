@@ -32,7 +32,8 @@ If the AI says it needs another file, send just that one.
 | app/widget.py | the widget: layout, drawing, glass, tile mode, auto-hide, mouse (biggest file) |
 | app/dialogs.py | note dialog, notes manager, Settings window, Pair-a-phone window |
 | app/settings.py | every setting and its default |
-| app/themes.py | the 19 themes (Mawaqit default first), wallpaper colours, accent from wallpaper |
+| app/themes.py | the five themes (light and dark), wallpaper colours, accent from wallpaper |
+| app/look.py | painted parts of the windows: headers, cards, switches, chips, theme picker, menu |
 | app/style.py | Windows 11 look of dialogs |
 | app/controller.py | tray icon and menu, reminders timer, hotkey, autostart, ties everything |
 | app/notes.py | notes file, edits, backups |

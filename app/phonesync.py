@@ -93,6 +93,13 @@ def local_ipv4() -> list:
     return res
 
 
+def pair_uri(addrs, port: int, code: str, pc_id: str, name: str = "") -> str:
+    """The text of the pairing QR code (PROTOCOL.md, "QR code")."""
+    from urllib.parse import quote
+    out = f"mawaqit://pair?v=1&h={','.join(list(addrs)[:4])}&p={int(port)}&c={quote(code, safe='')}&i={quote(pc_id, safe='')}"
+    return out + (f"&n={quote(name, safe='')}" if name else "")
+
+
 def allowed_client(addr: str) -> bool:
     try:
         ip = ipaddress.ip_address(addr)

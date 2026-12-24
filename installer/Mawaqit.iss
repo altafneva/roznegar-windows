@@ -1,4 +1,4 @@
-; Mawaqit installer (Inno Setup 6). Built by the CI:  iscc /DAppVersion=1.2.0 installer\Mawaqit.iss
+; Mawaqit installer (Inno Setup 6). Built by the CI:  iscc /DAppVersion=1.6.2 installer\Mawaqit.iss
 ; - installs for the current user only (no admin prompt) into %LOCALAPPDATA%\Programs\Mawaqit
 ; - a newer setup installs over the older one in place (same AppId); notes and settings live in %APPDATA%\Mawaqit
 ;   and are never touched by the installer or the uninstaller
@@ -6,7 +6,7 @@
 ;   (the app writes its own entry again on its first start when "Start with Windows" was on)
 
 #ifndef AppVersion
-  #define AppVersion "1.2.0"
+  #define AppVersion "1.6.2"
 #endif
 
 [Setup]

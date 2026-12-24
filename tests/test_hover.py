@@ -11,6 +11,7 @@ from pathlib import Path
 if not (sys.platform == "win32" and os.environ.get("ROZNEGAR_REAL_MOUSE") == "1"):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["ROZNEGAR_DATA"] = tempfile.mkdtemp()
+os.environ["MAWAQIT_NO_FIRSTRUN"] = "1"           # (the 1.5 first-run questions have their own test)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from PySide6.QtCore import QPoint, QRect, Qt  # noqa: E402
@@ -145,7 +146,8 @@ def main():
     assert w._tile_poll.isActive(), "the tile's hover timer must run"
 
     def is_open():
-        return w._tk == 1.0 and (w.width(), w.height()) == full
+        # (the height can change with the month shown: Dey 1405 and Bahman 1405 have different numbers of weeks)
+        return w._tk == 1.0 and w.width() == full[0] and w.height() > 200
 
     def is_closed():
         return w._tk == 0.0 and (w.width(), w.height()) == (96, 96)

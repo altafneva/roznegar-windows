@@ -6,7 +6,7 @@ import time
 from datetime import date, datetime, timedelta
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QAction, QColor, QCursor, QFont, QFontMetrics, QImage, QInputDevice, QPainter,
+from PySide6.QtGui import (QColor, QCursor, QFont, QFontMetrics, QImage, QInputDevice, QLinearGradient, QPainter,
                            QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import (QDialog, QApplication, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene,
                                QMenu, QWidget)
@@ -14,22 +14,23 @@ from PySide6.QtWidgets import (QDialog, QApplication, QGraphicsBlurEffect, QGrap
 from dataclasses import dataclass
 
 from . import APP_NAME_EN, APP_NAME_FA
-from . import calview, holidays, i18n, jalali, prayer, winapi
+from . import calview, holidays, i18n, look, occasions, prayer, winapi
 from .edgeline import EdgeLine
-from .hijri import hijri_for
 from .repeat import age_on
+from . import ornament as orn
 from . import themes
-from .themes import THEMES
-from .i18n import is_fa, layout_dir, tr
-from .util import GREG_MONTHS, fa, sat_index, week_col, week_head, weekday_full, weekday_short
+from .i18n import is_fa, tr
+from .util import fa, sat_index, week_col, week_head, weekday_full
 
 FAMILY = "Vazirmatn"
 BASE_W = 560
 PAD = 26
 RH = 62            # grid row height
 RADIUS = 28
-MAX_EVENT_LINES = 8
+MAX_EVENT_LINES = 8          # the window grows with the events up to this many lines; the rest is reached by scrolling
+WHEEL_STEP = 96              # how far one notch of the mouse wheel scrolls
 EVENT_LH = 25
+OCC_LH = 24        # one line of the day's occasions box
 TILE_SMALL, TILE_BIG = 96, 256          # tile mode sizes (Explorer's "large" / "extra large" icons)
 TILE_DWELL = 0.15                       # seconds the mouse must rest on the tile before it opens
 TOUCH_IDLE = 8.0                        # touch has no hover: the calendar opened by a tap shrinks after this many
@@ -114,7 +115,8 @@ def _new_font(px, weight):
 
 
 class CalendarWidget(QWidget):
-    settingsRequested = Signal()
+    settingsRequested = Signal()          # the gear, or the right-click menu
+    themePicked = Signal(str, str)        # (theme, light/auto/dark) chosen in the right-click menu; "" = unchanged
     notesManagerRequested = Signal()
     quitRequested = Signal()
     aboutRequested = Signal()
@@ -123,6 +125,7 @@ class CalendarWidget(QWidget):
     dateToolsRequested = Signal(int)     # 0 = converter, 1 = days between
     searchRequested = Signal()
     wallpaperColorChanged = Signal()     # the wallpaper's colours were (re)read
+    lookChanged = Signal()               # light <-> dark changed (moon/sun button, or sunrise / sunset in auto mode)
     weeklyReviewRequested = Signal()
     exportRequested = Signal()
 
@@ -168,7 +171,14 @@ class CalendarWidget(QWidget):
         self._was_down = False
         self._diag_t = 0.0
         self._t_open_at = 0.0
-        self._full_w = self._full_h = 0
+        self._full_w = self._full_h = 0  # the calendar's window
+        self._layer_h = 0                # the whole calendar, down to the last event (taller than the window: it scrolls)
+        self._scroll = 0.0               # how far it is scrolled (window pixels)
+        self._scroll_to = 0.0
+        self._scroll_grab = None         # distance of the mouse from the top of the scroll bar's handle while dragging it
+        self._scroll_anim = QTimer(self)
+        self._scroll_anim.setInterval(15)
+        self._scroll_anim.timeout.connect(self._scroll_step)
         self._coff = QPointF(0, 0)       # where the full calendar's top-left lies inside the window while it grows
         self._anim_rect = None           # tile animation: the visible shape (screen coords); the window stays put
         # the calendar drawn once into a picture; repaints (hover, animation) copy it instead of redrawing it all
@@ -245,9 +255,11 @@ class CalendarWidget(QWidget):
 
     @property
     def theme(self):
-        if self.s.theme.startswith("wall_"):
+        _n, lat, lng, tz = self._prayer_loc()
+        themes.set_location(lat, lng, tz)
+        if themes.follows_wall(self.s.theme):
             self._wall_color()
-        return themes.resolve(self.s.theme, getattr(self.s, "wall_theme_mode", "auto"))
+        return themes.current(self.s)
 
     def _wall_color(self):
         """Main colour of the desktop wallpaper (worked out once per wallpaper file). The file is only looked at again
@@ -514,6 +526,7 @@ class CalendarWidget(QWidget):
         self.vy, self.vm, _ = calview.ymd(self.cal, self.today, self.s.hijri_adjust)
 
     def jump_to(self, d: date):
+        self.scroll_to(0, smooth=False)
         self.vy, self.vm, _ = calview.ymd(self.cal, d, self.s.hijri_adjust)
         self.vy, self.vm = calview.clamp_month(self.cal, self.vy, self.vm)
         self.refresh()
@@ -529,10 +542,12 @@ class CalendarWidget(QWidget):
     def go_today(self):
         self.today = date.today()
         self.sel = self.today
+        self.scroll_to(0, smooth=False)
         self._reset_view()
         self.refresh()
 
     def shift_month(self, delta):
+        self.scroll_to(0, smooth=False)
         self.vy, self.vm = calview.clamp_month(self.cal, *calview.add_months(self.cal, self.vy, self.vm, delta))
         self.refresh()
 
@@ -560,6 +575,7 @@ class CalendarWidget(QWidget):
             self.show()
 
     def _on_tick(self):
+        self._check_look()
         d = date.today()
         changed = False
         if d != self.today:
@@ -568,7 +584,19 @@ class CalendarWidget(QWidget):
             self.today = d
             changed = True
         if changed:
-            self.update()
+            self.refresh()          # the new day's occasions box may have another height
+
+    def _check_look(self):
+        """Automatic light / dark: switch at sunrise and sunset of the prayer-times place."""
+        _n, lat, lng, tz = self._prayer_loc()
+        themes.set_location(lat, lng, tz)
+        dark = self.theme.dark
+        if getattr(self, "_look_dark", None) is None:
+            self._look_dark = dark
+        elif dark != self._look_dark:
+            self._look_dark = dark
+            self.apply_settings()
+            self.lookChanged.emit()
 
     # ------------------------------------------------------------------ wallpaper changes
     def _check_wallpaper(self, force=False):
@@ -615,6 +643,81 @@ class CalendarWidget(QWidget):
                 self._tile_apply_geometry()
         else:
             self._fit_to_screen(bool(getattr(self.s, "full_height", False)))
+        if self._avail().height() != self._avail_h:
+            self.relayout()                           # another screen height: more or less of the calendar fits
+
+    # ------------------------------------------------------------------ scrolling
+    def _max_scroll(self) -> float:
+        return float(max(0, self._layer_h - self._full_h))
+
+    def scroll_to(self, y, smooth=True):
+        """Scroll the calendar so that `y` window pixels are hidden above."""
+        self._scroll_to = max(0.0, min(self._max_scroll(), float(y)))
+        if smooth and self.isVisible():
+            if self._scroll_to != self._scroll:
+                self._scroll_anim.start()
+            return
+        self._scroll_anim.stop()
+        if self._scroll != self._scroll_to:
+            self._scroll = self._scroll_to
+            self.update()
+
+    def _scroll_step(self):
+        if isinstance(self._hover, date):
+            self._hover = None                        # another day is under the mouse now
+        d = self._scroll_to - self._scroll
+        if abs(d) < 1.0:
+            self._scroll = self._scroll_to
+            self._scroll_anim.stop()
+        else:
+            self._scroll += d * 0.34
+        self.update()
+
+    def _bar_rects(self):
+        """(track, handle) of the slim scroll bar in the window's margin, or None when everything fits."""
+        m = self._max_scroll()
+        if m <= 0:
+            return None
+        k = self.sc
+        x = (BASE_W - 18) * k if self.mirror else 12 * k       # the reading end: right in English, left in Persian
+        track = QRectF(x, 30 * k, 6 * k, self._full_h - 60 * k)
+        h = max(36 * k, track.height() * self._full_h / self._layer_h)
+        return track, QRectF(track.x(), track.y() + (track.height() - h) * self._scroll / m, track.width(), h)
+
+    def _on_bar(self, pos) -> bool:
+        b = self._bar_rects()
+        return b is not None and b[0].adjusted(-5 * self.sc, 0, 5 * self.sc, 0).contains(pos)
+
+    def _bar_drag(self, y):
+        track, handle = self._bar_rects()
+        room = track.height() - handle.height()
+        if room > 0:
+            self.scroll_to((y - self._scroll_grab - track.y()) / room * self._max_scroll(), smooth=False)
+
+    def _draw_scroll(self, p, t):
+        """Over the calendar: a fade where more is hidden, and the scroll bar."""
+        b = self._bar_rects()
+        if b is None:
+            return
+        k, H = self.sc, float(self._full_h)
+        inset = 9.5 * k if t.ornate else 1.5
+        base, col = QColor(*t.base), self._frame_col(t)
+        fade = 34 * k
+        for shown, y0, y1 in ((self._scroll, inset, inset + fade * .7),
+                              (self._max_scroll() - self._scroll, H - inset, H - inset - fade)):
+            a = min(1.0, shown / (20 * k))                       # comes in softly as the scrolling starts
+            if a <= 0.01:
+                continue
+            g = QLinearGradient(0, y0, 0, y1)
+            g.setColorAt(0, orn.alpha(base, 0.94 * a))
+            g.setColorAt(1, orn.alpha(base, 0.0))
+            p.fillRect(QRectF(inset, min(y0, y1), self._full_w - 2 * inset, abs(y1 - y0)), g)
+        track, handle = b
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(orn.alpha(col, 0.16))
+        p.drawRoundedRect(track, track.width() / 2, track.width() / 2)
+        p.setBrush(orn.alpha(col, 0.95 if self._scroll_grab is not None or self._hover == "bar" else 0.62))
+        p.drawRoundedRect(handle, handle.width() / 2, handle.width() / 2)
 
     # ------------------------------------------------------------------ layout
     def relayout(self):
@@ -622,37 +725,51 @@ class CalendarWidget(QWidget):
         self._layer_gen += 1                     # the calendar picture must be drawn again
         self._events = self.events()
         n_ev = len(self._events)
-        self._max_ev = MAX_EVENT_LINES
         days = self.days_of_view()
         rows = -(-(week_col(self.cal, days[0]) + len(days)) // 7)
         self._rows = rows
         y = PAD - 6
         self._card_rect = None
         if s.show_today_card:
-            self._card_rect = QRectF(PAD, y, BASE_W - 2 * PAD, 112)
-            y += 112 + 18
+            ch = 126 if self.s.theme == "yaqut" else 112
+            self._card_rect = QRectF(PAD, y, BASE_W - 2 * PAD, ch)
+            y += ch + 16
         self._pray_rect = None
         if s.show_prayer:
-            self._pray_rect = QRectF(PAD, y - 4, BASE_W - 2 * PAD, 84)
-            y += 84 + 10
+            ph = 122 if self.theme.ornate else 112
+            self._pray_rect = QRectF(PAD, y - 4, BASE_W - 2 * PAD, ph)
+            y += ph + 10
         self._title_y = y
-        y += 84
+        y += 86
         self._wd_y = y
-        y += 34
+        y += 40
         self._grid_y = y
         y += rows * RH
+        # the selected day's official occasions, under the grid; its height fits the busiest day of the month,
+        # so picking another day never moves the calendar or resizes the window
+        self._occ_rect, self._occ = None, ()
+        if getattr(s, "show_occasions", True) or getattr(s, "show_indian", False):
+            self._occ = occasions.day_items(self.sel, s.hijri_adjust, s)
+            lines = max([len(self._occ)] + [len(occasions.day_items(d, s.hijri_adjust, s)) for d in days])
+            if lines:
+                h = 12 + lines * OCC_LH
+                self._occ_rect = QRectF(PAD, y + 8, BASE_W - 2 * PAD, h)
+                y += h + 14
         self._ev_y = y + 6
         full = bool(getattr(s, "full_height", False))
-        if full:
-            avail = self._avail().height() / self.sc
-            self._max_ev = max(MAX_EVENT_LINES, int((avail - self._ev_y - 14 - 14) // EVENT_LH) - 1)
-        shown = min(n_ev, self._max_ev)
-        ev_h = 14 + max(1, shown + (1 if n_ev > shown else 0)) * EVENT_LH
-        y = self._ev_y + ev_h + 14
-        if full:
-            y = max(y, self._avail().height() / self.sc)
-        self._total_h = y
-        self._full_w, self._full_h = round(BASE_W * self.sc), round(self._total_h * self.sc)
+        self._avail_h = self._avail().height()
+        avail = self._avail_h / self.sc
+        # everything down to the last event is drawn; the window shows as much as is comfortable (and fits the screen),
+        # the rest is reached with the mouse wheel. A half line at the bottom shows that there is more.
+        content = self._ev_y + 14 + max(1, n_ev) * EVENT_LH + 14
+        lines = n_ev if n_ev <= MAX_EVENT_LINES else MAX_EVENT_LINES + 0.5
+        view = avail if full else min(avail, self._ev_y + 14 + max(1, lines) * EVENT_LH + 14)
+        self._view_h = view
+        self._full_w, self._full_h = round(BASE_W * self.sc), min(self._avail_h, round(view * self.sc))
+        self._layer_h = max(self._full_h, round(content * self.sc))
+        if self._layer_h - self._full_h < 3:
+            self._layer_h = self._full_h
+        self.scroll_to(self._scroll_to, smooth=False)
         if self._tile_on():
             self._tile_apply_geometry()               # tile mode: the window size follows the tile / calendar animation
             return
@@ -788,6 +905,8 @@ class CalendarWidget(QWidget):
             if g is not None:
                 p.drawPixmap(0, 0, g)
                 tint_a = 80 + strength * 150
+                if t.dark != themes.wall_is_dark():       # a light panel on a dark wallpaper (or the other way round)
+                    tint_a = 150 + strength * 90          # needs more of its own colour to stay readable
             else:
                 tint_a = 120 + strength * 100
             p.fillRect(self.rect(), QColor(t.base[0], t.base[1], t.base[2], int(tint_a)))
@@ -837,11 +956,11 @@ class CalendarWidget(QWidget):
         """The calendar (everything above the background) drawn once into a picture at full screen resolution.
         It is drawn again only when something it shows changes; hover and animation frames just copy it."""
         dpr = self.devicePixelRatioF()
-        nav_hover = self._hover if isinstance(self._hover, str) else None
+        nav_hover = self._hover if isinstance(self._hover, str) and self._hover != "bar" else None
         key = (self._layer_gen, self.store.rev, nav_hover, self._next_prayer(), self.today, self.sel, self.vy,
-               self.vm, dpr, self._full_w, self._full_h, self.sc, t, self._accent().name())
+               self.vm, dpr, self._full_w, self._layer_h, self.sc, t, self._accent().name())
         if key != self._layer_key or self._layer_pm is None:
-            pm = QPixmap(max(1, round(self._full_w * dpr)), max(1, round(self._full_h * dpr)))
+            pm = QPixmap(max(1, round(self._full_w * dpr)), max(1, round(self._layer_h * dpr)))
             pm.setDevicePixelRatio(dpr)
             pm.fill(Qt.GlobalColor.transparent)
             q = QPainter(pm)
@@ -862,33 +981,133 @@ class CalendarWidget(QWidget):
         return self._layer_pm, self._layer_data
 
     def _paint_layer(self, p, t, off, hover):
-        """Copy the calendar picture to `off`; the hovered day's tint goes underneath it (as it always did)."""
+        """Copy the visible part of the calendar picture to `off`; the hovered day's tint goes underneath it. The inner
+        frame, the fades and the scroll bar stay in place while the calendar scrolls."""
         pm, (cells, ev_rects, nav) = self._layer(t)
         self._cells, self._ev_rects, self._nav = list(cells), list(ev_rects), dict(nav)
+        view = QRectF(off.x(), off.y(), self._full_w, self._full_h)
+        rad = max(0, min(30, getattr(self.s, "corner_radius", RADIUS)))
+        p.save()
+        p.setClipRect(view, Qt.ClipOperation.IntersectClip)
+        if self._max_scroll() > 0:
+            e = 9.0 * self.sc if t.ornate else 1.0
+            clip = QPainterPath()
+            r_ = max(0.0, rad * self.sc - e)
+            clip.addRoundedRect(view.adjusted(e, e, -e, -e), r_, r_)
+            p.setClipPath(clip, Qt.ClipOperation.IntersectClip)
+        top = QPointF(off.x(), off.y() - self._scroll)
         h = self._hover
         if hover and isinstance(h, date):
             for r, d in cells:
                 if d == h:
                     p.save()
-                    p.translate(off)
+                    p.translate(top)
                     p.scale(self.sc, self.sc)
                     p.setPen(Qt.PenStyle.NoPen)
                     p.setBrush(QColor(255, 255, 255, 28 if t.dark else 55))
+                    p.setBrush(orn.alpha(self._frame_col(t), 0.20))
                     p.drawRoundedRect(r, 12, 12)
                     p.restore()
                     break
-        p.drawPixmap(off, pm)
+        p.drawPixmap(top, pm)
+        p.restore()
+        p.save()
+        p.translate(off)
+        self._draw_scroll(p, t)
+        if t.ornate:
+            p.scale(self.sc, self.sc)
+            gold = self._gold(t)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for o, a, w in ((5.5, 0.75, 1.2), (8.5, 0.32, 0.8)):
+                p.setPen(QPen(orn.alpha(gold, a), w))
+                p.drawRoundedRect(QRectF(o, o, BASE_W - 2 * o, self._view_h - 2 * o), max(0, rad - o), max(0, rad - o))
+        p.restore()
 
     def _draw_full(self, p, t):
+        if t.ornate:
+            self._draw_ornate_back(p, t)
         self._draw_today_card(p, t)
         self._draw_prayer(p, t)
         self._draw_title(p, t)
         self._draw_grid(p, t)
+        self._draw_occasions(p, t)
         self._draw_events(p, t)
+
+    # the gold design (1.4) -------------------------------------------------------
+    def _gold(self, t) -> QColor:
+        return qcolor(t.gold)
+
+    def _second(self, t) -> QColor:
+        """The theme's second colour (next prayer, small dates), or the accent when it follows the wallpaper."""
+        if themes.follows_wall(t.key):
+            return self._on_theme(self._accent())
+        if getattr(self.s, "accent_follow", None):
+            return self._on_theme(self._accent())
+        return qcolor(t.teal)
+
+    def _frame_col(self, t) -> QColor:
+        """Colour of the frames and arches: the theme's ornament colour, the accent for the plain themes."""
+        if t.ornate:
+            return self._gold(t)
+        a = self._accent()
+        return a if t.key == "minimal" and not (self.s.accent or self.s.accent_follow) else self._on_theme(a)
+
+    def _fit(self, txt, px, weight, width, least=9):
+        """A font of size px, made smaller until txt fits into width."""
+        while px > least and QFontMetrics(make_font(px, weight)).horizontalAdvance(txt) > width:
+            px -= 1
+        return make_font(px, weight)
+
+    def _draw_ornate_back(self, p, t):
+        """The theme's background: Firouzeh has a faint lattice, Yaqut a banner behind the day badge with a lattice
+        ribbon and arabesque corners. (Their thin inner frames are drawn in _paint_layer: they do not scroll.)"""
+        gold = self._gold(t)
+        rad = max(0, min(30, getattr(self.s, "corner_radius", RADIUS)))
+        W = BASE_W
+        if t.key == "yaqut":
+            r = self._card_rect
+            if r is not None:
+                clip = QPainterPath()
+                clip.addRoundedRect(QRectF(5.5, 5.5, W - 11, self._layer_h / self.sc - 11), max(0, rad - 5), max(0, rad - 5))
+                p.save()
+                p.setClipPath(clip)
+                orn.lattice(p, QRectF(0, 0, W, r.top() + 24), orn.alpha(gold, 0.30), 0.8, 30)
+                band = QRectF(0, r.top() + 24, W, r.height() - 30)
+                p.fillRect(band, orn.alpha(gold, 0.13) if not t.dark else qcolor(t.card, 150))
+                p.setPen(QPen(orn.alpha(gold, 0.85), 1.4))
+                for yy in (band.top(), band.bottom()):
+                    p.drawLine(QPointF(0, yy), QPointF(W, yy))
+                p.setPen(QPen(orn.alpha(gold, 0.4), 0.9))
+                for yy in (band.top() + 4, band.bottom() - 4):
+                    p.drawLine(QPointF(0, yy), QPointF(W, yy))
+                p.restore()
+                c = orn.alpha(gold, 0.6)                 # vines under the banner, clear of the prayer tiles
+                orn.arabesque(p, 9, band.bottom() + 2, 40, c)
+                orn.arabesque(p, W - 9, band.bottom() + 2, 40, c, flip_x=True)
+        else:
+            top_h = (self._wd_y if self._card_rect is None else self._card_rect.bottom() + 30)
+            orn.lattice(p, QRectF(0, 0, W, top_h), orn.alpha(gold, 0.16 if t.dark else 0.22), 0.8, 38, fade="down")
+
+    def _card(self, p, t, r, radius):
+        """Card background: framed in the theme's ornament colour, the theme's plain card otherwise."""
+        if t.ornate:
+            q = self.mr(r)
+            if t.key == "yaqut":
+                n = min(9.0, r.height() / 5)
+                p.setPen(QPen(orn.alpha(self._gold(t), 0.8), 1.2))
+                p.setBrush(qcolor(t.card))
+                p.drawPath(orn.notched_path(q, n))
+                p.setPen(QPen(orn.alpha(self._gold(t), 0.35), 0.8))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawPath(orn.notched_path(q.adjusted(3, 3, -3, -3), n))
+            else:
+                orn.ornate_card(p, q, radius, qcolor(t.card), self._gold(t), t.dark)
+        else:
+            self._rr(p, r, radius, qcolor(t.card), qcolor(t.line, 40 if t.key == "minimal" else 26), 1.0)
 
     def _accent(self) -> QColor:
         """The accent colour in use (it follows the wallpaper when that switch is on)."""
-        if self.s.theme.startswith("wall_") or getattr(self.s, "accent_follow", None):
+        if themes.follows_wall(self.s.theme) or getattr(self.s, "accent_follow", None):
             self._wall_color()
         return hexcolor(themes.effective_accent(self.s, self.theme.dark))
 
@@ -946,44 +1165,150 @@ class CalendarWidget(QWidget):
         return weekday_full(sat_index(d))
 
     def _draw_today_card(self, p, t):
-        if self._card_rect is None:
-            return
+        """The day card: a badge with the day number in the middle, the weekday and the Islamic (or other) date on one
+        side, the main month-year and the remaining calendar's date on the other (mirrored in English)."""
         r = self._card_rect
+        if r is None:
+            return
         td = self.sel
         cal = self.cal
         y, m, dd = calview.ymd(cal, td, self.s.hijri_adjust)
         rtl = cal != "gregorian"
-        self._rr(p, r, 20, qcolor(t.card))
-        text, sub = qcolor(t.text), qcolor(t.sub)
-        accent = self._on_theme(self._accent())
-        # big day number of the main calendar on the right
-        f_big = make_font(62, QFont.Weight.Bold)
+        text, sub, col = qcolor(t.text), qcolor(t.sub), self._frame_col(t)
+        cx, cy = BASE_W / 2, r.top() + r.height() / 2
+        mx = self.mx(cx)
         num = calview.num(cal, dd)
-        nw = QFontMetrics(f_big).horizontalAdvance(num) + 6
-        nrect = QRectF(r.right() - 20 - nw, r.top() + 8, nw, r.height() - 16)
-        self._text(p, num, f_big, accent, nrect, Qt.AlignmentFlag.AlignCenter, rtl=rtl)
-        tx_right = nrect.left() - 14
-        trect = QRectF(r.left() + 200, r.top() + 18, tx_right - (r.left() + 200), 44)
-        self._text(p, calview.title(cal, y, m), make_font(26, QFont.Weight.Bold), text,
-                   trect, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, rtl=rtl)
-        wrect = QRectF(r.left() + 200, r.top() + 62, tx_right - (r.left() + 200), 32)
-        wd_txt = self._weekday(cal, td)
+        yaqut, minimal = t.key == "yaqut", t.key == "minimal"
+        if yaqut:
+            rad, cy = 63, cy + 3
+            petal = QColor(0xF3, 0xCF, 0xC4) if not t.dark else QColor(0x4A, 0x2A, 0x3E)
+            inner = QColor(0xFF, 0xFC, 0xF8) if not t.dark else QColor(*t.base)
+            orn.rosette(p, mx, cy, rad, col, petal, inner, t.dark)
+            orn.crescent(p, mx, cy + 28, 7, col, orn.mix(col, orn.WHITE, 0.3), thin=False)
+            num_c = text if not t.dark else col
+            self._text(p, num, make_font(37, QFont.Weight.Bold), num_c, QRectF(cx - rad, cy - 34, rad * 2, 54),
+                       Qt.AlignmentFlag.AlignCenter, rtl=rtl)
+        elif t.ornate:
+            rad = 52
+            orn.medallion(p, mx, cy, rad, col, QColor(*t.base) if t.dark else QColor(255, 251, 240), t.dark)
+            self._text(p, num, make_font(34, QFont.Weight.Bold), col if t.dark else QColor(0x7A, 0x5A, 0x1E),
+                       QRectF(cx - rad, cy - rad + 2, rad * 2, rad * 2), Qt.AlignmentFlag.AlignCenter, rtl=rtl)
+        else:
+            rad = 52
+            c = QPointF(mx, cy)
+            if not minimal:
+                self._rr(p, r, 20, qcolor(t.card), qcolor(t.line, 30), 1.0)
+            for k in range(5, 0, -1):                       # a soft shadow under the disc
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(0, 0, 0, 5 if not t.dark else 12))
+                p.drawEllipse(QPointF(mx, cy + 2), rad + k * 1.3, rad + k * 1.3)
+            p.setBrush(qcolor(t.card, 255) if minimal else QColor(*t.base, 235))
+            p.setPen(QPen(orn.alpha(col, 0.35), 1.0))
+            p.drawEllipse(c, rad, rad)
+            outer, cutp = QPainterPath(), QPainterPath()
+            outer.addEllipse(QPointF(mx - 1, cy), 43, 43)
+            cutp.addEllipse(QPointF(mx + 8, cy - 5), 38, 38)
+            p.setPen(QPen(col, 1.5))
+            p.setBrush(orn.alpha(col, 0.14))
+            p.drawPath(outer.subtracted(cutp))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(col, 1.2))
+            p.drawPath(orn.star_path(mx + 24, cy - 27, 7, 4, 0.36))
+            self._text(p, num, make_font(35, QFont.Weight.Bold), col, QRectF(cx - rad + 6, cy - rad + 2, rad * 2, rad * 2),
+                       Qt.AlignmentFlag.AlignCenter, rtl=rtl)
+        pad = 4 if (t.ornate or minimal) else 18
+        half = (r.width() - 2 * rad) / 2 - 14 - pad
+        c1, c2 = calview.others(cal)
+        right_c, left_c = (c1, c2) if c1 == "hijri" or c2 != "hijri" else (c2, c1)
+        ra = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        la = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        rx, lx = r.right() - pad - half, r.left() + pad
+        extra = ""
         if td != self.today:
             rel = (td - self.today).days
-            wd_txt += "  ·  " + (tr(f"{fa(rel)} روز دیگر", f"in {rel}d") if rel > 0
-                                else tr(f"{fa(-rel)} روز پیش", f"{-rel}d ago"))
+            extra = (tr(f"{fa(rel)} روز دیگر", f"in {rel}d") if rel > 0
+                     else tr(f"{fa(-rel)} روز پیش", f"{-rel}d ago"))
         hol = holidays.holidays_for(td, self.s.hijri_adjust)
         if hol:
-            wd_txt += "  ·  " + hol[0]
-        self._text(p, wd_txt, make_font(19, QFont.Weight.Medium), sub,
-                   wrect, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, rtl=rtl)
-        # the two other calendars on the left
-        c1, c2 = calview.others(cal)
-        slots = [(30, 30, 17, text), (66, 26, 15, sub)]      # the card always shows all three calendars
-        for c, (dy, hh, px, col) in zip((c1, c2), slots):
-            sx, rx = self._fmt_date(c, td)
-            self._text(p, sx, make_font(px, QFont.Weight.Medium), col, QRectF(r.left() + 20, r.top() + dy, 190, hh),
-                       Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, rtl=rx)
+            extra = (extra + "  ·  " if extra else "") + hol[0]
+        # the lines of both sides, centred together on the badge
+        right = [(self._weekday(cal, td), 24, QFont.Weight.Bold, text, rtl)]
+        if self._show_cal(right_c):
+            sx, srtl = self._fmt_date(right_c, td)
+            right.append((sx, 15, QFont.Weight.Medium, sub, srtl))
+        if extra:
+            right.append((extra, 13, QFont.Weight.Medium, qcolor(t.holiday) if hol else self._second(t), True))
+        left = [(calview.title(cal, y, m), 21, QFont.Weight.Bold, col if t.dark and t.ornate else text, rtl)]
+        if self._show_cal(left_c):
+            sx, srtl = self._fmt_date(left_c, td)
+            left.append((sx, 15, QFont.Weight.Medium, sub, srtl))
+        mid = cy + (4 if yaqut else 0)
+        for x0, al, lines in ((rx, ra, right), (lx, la, left)):
+            hs = [34 if px > 18 else 24 for _s, px, *_r in lines]
+            yy = mid - sum(hs) / 2
+            for (txt, px, wt, cl, rr), h in zip(lines, hs):
+                f = self._fit(txt, px, wt, half, 12)
+                txt = QFontMetrics(f).elidedText(txt, Qt.TextElideMode.ElideRight, int(half))
+                self._text(p, txt, f, cl, QRectF(x0, yy, half, h), al, rtl=rr)
+                yy += h
+
+    def _draw_side_buttons(self, p, t, cy):
+        """The moon / sun (light or dark version) and the gear (settings) at the two ends of the month header, as in
+        Altaf's designs. The moon is shown on the light version (click = dark), the sun on the dark one."""
+        col = self._frame_col(t)
+        for name, x in (("mode", PAD + 26), ("gear", BASE_W - PAD - 26)):
+            rect = self.mr(QRectF(x - 17, cy - 17, 34, 34))
+            self._nav[name] = rect
+            c = rect.center()
+            if self._hover == name:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(orn.alpha(col, 0.20))
+                p.drawEllipse(rect)
+            if name == "gear":
+                orn.gear(p, c.x(), c.y(), 10, col)
+            elif t.dark:
+                orn.sun_line(p, c.x(), c.y(), 11, col)
+            else:
+                orn.moon_line(p, c.x() - 1, c.y(), 10, col, 1.5, col if t.ornate else None)
+
+    def toggle_dark(self):
+        """The moon / sun button: the other version, fixed (automatic light/dark is switched off, as on the phone)."""
+        self.s.theme_mode = "light" if self.theme.dark else "dark"
+        try:
+            self.ss.save()
+        except Exception:
+            pass
+        self._look_dark = self.theme.dark
+        self.apply_settings()
+        self.lookChanged.emit()
+
+    def _draw_occasions(self, p, t):
+        """The selected day's official occasions (as the official Iranian calendar lists them), one per line."""
+        r = getattr(self, "_occ_rect", None)
+        if r is None:
+            return
+        self._card(p, t, r, 16)
+        accent = self._second(t) if t.ornate else self._on_theme(self._accent())
+        text = qcolor(t.text)
+        f = make_font(14, QFont.Weight.Medium)
+        fm = QFontMetrics(f)
+        y = r.top() + 6
+        avail = r.width() - 44
+        if not self._occ:
+            self._text(p, tr("مناسبتی برای این روز نیست", "No occasion on this day"), f, qcolor(t.sub),
+                       QRectF(r.left(), y, r.width(), OCC_LH), Qt.AlignmentFlag.AlignCenter)
+            return
+        for name in self._occ:          # Persian titles: always right-aligned, right-to-left (also in English mode)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(accent)
+            p.drawEllipse(QPointF(r.right() - 16, y + OCC_LH / 2), 3, 3)
+            p.setFont(f)
+            p.setPen(text)
+            p.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+            el = fm.elidedText(name, Qt.TextElideMode.ElideRight, int(avail))
+            p.drawText(QRectF(r.left() + 16, y, avail, OCC_LH),
+                       int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter) | int(Qt.TextFlag.TextSingleLine), el)
+            y += OCC_LH
 
     def _prayer_times(self):
         s = self.s
@@ -995,8 +1320,8 @@ class CalendarWidget(QWidget):
 
     def _prayer_keys(self):
         s = self.s
-        return [k for k in prayer.KEYS if k in prayer.DEFAULT_SHOWN or (k == "asr" and s.prayer_asr)
-                or (k == "isha" and s.prayer_isha)]
+        shown = s.prayer_shown if isinstance(s.prayer_shown, list) else prayer.DEFAULT_SHOWN
+        return [k for k in prayer.KEYS if k in shown] or ["fajr", "dhuhr", "maghrib"]
 
     def _show_cal(self, c):
         """Whether the small dates of calendar c are shown (the main calendar is always shown)."""
@@ -1010,75 +1335,156 @@ class CalendarWidget(QWidget):
                                                s.prayer_lat, s.prayer_lng, s.prayer_tz))
 
     def _draw_prayer(self, p, t):
-        if self._pray_rect is None:
-            return
+        """One tile per time with its little sun / moon: mihrab arches in Yaqut and Firouzeh, rounded cards in the plain
+        themes. The next time is highlighted."""
         r = self._pray_rect
+        if r is None:
+            return
         times = self._prayer_times()
-        text, sub = qcolor(t.text), qcolor(t.sub)
-        accent = self._on_theme(self._accent())
-        self._rr(p, r, 18, qcolor(t.card))
-        self._text(p, self._prayer_loc()[0] + " — " + tr("اوقات شرعی", "Prayer times"),
-                   make_font(13, QFont.Weight.Medium), sub, QRectF(r.left() + 16, r.top() + 6, r.width() - 32, 20),
-                   Qt.AlignmentFlag.AlignCenter)
+        text, sub, col, second = qcolor(t.text), qcolor(t.sub), self._frame_col(t), self._second(t)
         keys = self._prayer_keys()
         nxt = prayer.next_key(times, datetime.now(), keys) if self.today == date.today() else None
-        cw = (r.width() - 16) / len(keys)
+        self._text(p, tr("اوقات شرعی", "Prayer times") + "  ·  " + self._prayer_loc()[0],
+                   make_font(13, QFont.Weight.DemiBold), sub, QRectF(r.left() + 4, r.top(), r.width() - 8, 20),
+                   Qt.AlignmentFlag.AlignCenter)
+        cw = (r.width() + 6) / len(keys)
+        sun = QColor(0xE8, 0x94, 0x3A) if not t.dark else QColor(0xF2, 0xB8, 0x4B)
+        yaqut = t.key == "yaqut"
         for i, k in enumerate(keys):
-            cx = r.right() - 8 - (i + 0.5) * cw
-            cell = QRectF(cx - cw / 2 + 2, r.top() + 28, cw - 4, 50)
-            if k == nxt:
-                self._rr(p, cell, 12, None, accent, 1.8)
-            self._text(p, prayer.name(k), make_font(13, QFont.Weight.Medium), accent if k == nxt else sub,
-                       QRectF(cell.left(), cell.top() + 4, cell.width(), 18), Qt.AlignmentFlag.AlignCenter)
+            cx = r.right() + 3 - (i + 0.5) * cw
+            tile = QRectF(cx - cw / 2 + 3, r.top() + 24, cw - 6, r.height() - 28)
+            q, on = self.mr(tile), k == nxt
+            c = q.center().x()
+            if t.ornate:
+                rise = min(46.0, q.width() * 0.52)
+                arch = orn.arch_path(q, rise, 5) if yaqut else QPainterPath()
+                if not yaqut:
+                    arch.addRoundedRect(q, 9, 9)
+                if on:
+                    for w_, a_ in ((8, .10), (5, .16), (3, .22)):           # a soft glow
+                        p.setPen(QPen(orn.alpha(col if yaqut else second, a_), w_))
+                        p.setBrush(Qt.BrushStyle.NoBrush)
+                        p.drawPath(arch)
+                p.save()
+                p.setPen(Qt.PenStyle.NoPen)
+                outer = orn.alpha(col, 0.32) if yaqut else (orn.mix(qcolor(t.card), col, 0.55 if on else 0.10))
+                p.setBrush(outer)
+                p.drawPath(arch)
+                p.setClipPath(arch)
+                orn.lattice(p, QRectF(q.left(), q.top(), q.width(), rise + 8), orn.alpha(col, 0.45), 0.7, 15)
+                p.restore()
+                p.setPen(QPen(col, 1.8 if on else 1.1))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawPath(arch)
+                inner = orn.arch_path(q.adjusted(5, 7 if yaqut else 6, -5, -5), rise * 0.92, 4)
+                fill = qcolor(t.card, 255)
+                if on:
+                    fill = orn.mix(fill, second, 0.75) if t.dark else orn.mix(fill, second if yaqut else col, 0.22)
+                p.setPen(QPen(orn.alpha(col, 0.75), 0.9))
+                p.setBrush(fill)
+                p.drawPath(inner)
+                gy = q.top() + rise * 0.62 + 9
+            else:
+                fill = qcolor(t.card)
+                if on:
+                    fill = orn.mix(fill, second, 0.30) if t.dark else orn.mix(qcolor(t.card, 255), second, 0.12)
+                p.setPen(QPen(col, 1.8) if on else QPen(qcolor(t.line, 46), 1.0))
+                p.setBrush(fill)
+                p.drawRoundedRect(q, 12, 12)
+                gy = q.top() + 19
+            orn.prayer_glyph(p, k, c, gy, 19, col if t.ornate else sub, sun)
+            nm = prayer.name(k)
+            for w_ in ("اذان ", " شرعی"):                    # the short names of the designs: صبح، ظهر، مغرب، نیمه‌شب
+                nm = nm.replace(w_, "")
+            strong = text if (on or t.ornate) else sub
+            self._text(p, nm, self._fit(nm, 13, QFont.Weight.Medium, tile.width() - 12), strong,
+                       QRectF(tile.left(), tile.bottom() - 45, tile.width(), 18), Qt.AlignmentFlag.AlignCenter)
             tm = times.get(k)
-            self._text(p, fa(f"{tm:%H:%M}") if tm else "—", make_font(19, QFont.Weight.Bold), text,
-                       QRectF(cell.left(), cell.top() + 22, cell.width(), 26), Qt.AlignmentFlag.AlignCenter,
-                       rtl=False)
+            stm = fa(f"{tm:%H:%M}") if tm else "—"
+            self._text(p, stm, self._fit(stm, 17, QFont.Weight.Bold, tile.width() - 14),
+                       second if on and not t.ornate else text,
+                       QRectF(tile.left(), tile.bottom() - 28, tile.width(), 22), Qt.AlignmentFlag.AlignCenter, rtl=False)
 
     def _draw_title(self, p, t):
+        """The month header of the final designs: the month between its two arrows with the other calendars' months
+        under it (inside an arch in Yaqut and Firouzeh), moon and gear at the ends, the weekday strip below."""
         y = self._title_y
         cal = self.cal
         rtl = cal != "gregorian"
-        text, sub = qcolor(t.text), qcolor(t.sub)
-        title_rect = QRectF(PAD + 60, y, BASE_W - 2 * PAD - 120, 52)
-        self._nav["title"] = self.mr(title_rect)
+        text, sub, col = qcolor(t.text), qcolor(t.sub), self._frame_col(t)
+        days = self.days_of_view()
+        cx = BASE_W / 2
+        top_h = self._wd_y - y
+        arch_w = 316 if t.key == "yaqut" else 336
+        if t.ornate:
+            panel = QRectF(PAD - 8, y, BASE_W - 2 * PAD + 16, top_h + 34)
+            base = QColor(*t.base)
+            fill = orn.mix(base, col, 0.10) if not t.dark else qcolor(t.card, 255)
+            yq = None
+            if t.key == "yaqut":
+                yq = ((QColor(0xA9, 0xB3, 0xD0), QColor(0xF6, 0xDC, 0xD2)) if not t.dark
+                      else (QColor(0x5A, 0x32, 0x46), QColor(0x2A, 0x3A, 0x5C)))
+            orn.month_panel(p, panel, 34, arch_w, col, fill, orn.mix(base, qcolor(t.card, 255), 0.6),
+                            orn.alpha(col, 0.55 if t.dark else 0.65), 10, yq)
+        parts = []
+        c1, c2 = calview.others(cal)
+        for c in ((c2, c1) if c1 != "hijri" else (c1, c2)):
+            if self._show_cal(c):
+                parts.append((calview.range_label(c, days, self.s.hijri_adjust), c != "gregorian"))
+        ty = y + (22 if t.ornate else 10) + (0 if parts else 8)
         title_txt = calview.title(cal, self.vy, self.vm)
-        f_title = make_font(38, QFont.Weight.Bold)
-        self._text(p, title_txt, f_title, text, title_rect, Qt.AlignmentFlag.AlignCenter, rtl=rtl)
-        if self._away_from_today():
-            room = title_rect.center().x() - QFontMetrics(f_title).horizontalAdvance(title_txt) / 2 - 8
-            self._draw_today_button(p, t, y, room)
-        # prev (right side in RTL) / next (left side) arrows
-        for name, cx, direction in (("prev", BASE_W - PAD - 22, 1), ("next", PAD + 22, -1)):
-            rect = QRectF(cx - 22, y + 4, 44, 44)
+        f_title = self._fit(title_txt, 27 if t.ornate else 31, QFont.Weight.Bold, 190)
+        tw = QFontMetrics(f_title).horizontalAdvance(title_txt)
+        title_rect = QRectF(cx - tw / 2 - 6, ty, tw + 12, 40)
+        self._nav["title"] = self.mr(title_rect)
+        self._text(p, title_txt, f_title, col if t.dark and t.ornate else text, title_rect, Qt.AlignmentFlag.AlignCenter,
+                   rtl=rtl)
+        ax = max(tw / 2 + 26, 84)                        # the arrows keep their place for most month names
+        for name, x, d in (("prev", cx + ax, 1), ("next", cx - ax, -1)):
+            rect = QRectF(x - 18, ty + 2, 36, 36)
             self._nav[name] = self.mr(rect)
-            hov = self._hover == name
-            if hov:
-                self._rr(p, rect, 14, QColor(255, 255, 255, 35 if t.dark else 60))
-            path = QPainterPath()
             c = self.mr(rect).center()
-            if self.mirror:
-                direction = -direction
-            path.moveTo(c.x() - 4 * direction, c.y() - 9)
-            path.lineTo(c.x() + 5 * direction, c.y())
-            path.lineTo(c.x() - 4 * direction, c.y() + 9)
+            d = -d if self.mirror else d
+            hov = self._hover == name
+            if not t.ornate:
+                p.setPen(QPen(qcolor(t.line, 60), 1.0))
+                p.setBrush(orn.alpha(col, 0.25) if hov else qcolor(t.card))
+                p.drawEllipse(c, 16, 16)
+            elif hov:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(orn.alpha(col, 0.25))
+                p.drawEllipse(c, 15, 15)
+            path = QPainterPath()
+            path.moveTo(c.x() - 3.5 * d, c.y() - 7)
+            path.lineTo(c.x() + 3.5 * d, c.y())
+            path.lineTo(c.x() - 3.5 * d, c.y() + 7)
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.setPen(QPen(text if hov else sub, 2.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+            p.setPen(QPen(col if t.ornate else text, 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                           Qt.PenJoinStyle.RoundJoin))
             p.drawPath(path)
-        days = self.days_of_view()
-        c1, c2 = calview.others(cal)
-        sy = y + 56
-        if self._show_cal(c1):
-            self._text(p, calview.range_label(c1, days, self.s.hijri_adjust), make_font(15, QFont.Weight.Medium), sub,
-                       QRectF(PAD + 2, sy, 230, 22), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                       rtl=c1 != "gregorian")
-        if self._show_cal(c2):
-            self._text(p, calview.range_label(c2, days, self.s.hijri_adjust), make_font(15, QFont.Weight.Medium), sub,
-                       QRectF(BASE_W - PAD - 232, sy, 230, 22), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-                       rtl=c2 != "gregorian")
-        p.setPen(QPen(qcolor(t.line), 1))
-        p.drawLine(QPointF(PAD, self._wd_y - 2), QPointF(BASE_W - PAD, self._wd_y - 2))
+        if parts:                                        # "رجب – شعبان ۱۴۴۸ • December 2026 – January 2027", centred
+            room = arch_w - 44 if t.ornate else 380
+            px = 13
+            while px > 9:
+                f = make_font(px, QFont.Weight.Medium)
+                ws = [QFontMetrics(f).horizontalAdvance(a) + 2 for a, _r in parts]
+                if sum(ws) + 18 * (len(ws) - 1) <= room:
+                    break
+                px -= 1
+            total = sum(ws) + 18 * (len(ws) - 1)
+            x = cx + total / 2
+            for i, ((txt, rr), w_) in enumerate(zip(parts, ws)):
+                self._text(p, txt, f, sub, QRectF(x - w_, ty + 38, w_, 20), Qt.AlignmentFlag.AlignCenter, rtl=rr)
+                x -= w_ + 18
+                if i + 1 < len(parts):
+                    p.setPen(Qt.PenStyle.NoPen)
+                    p.setBrush(col)
+                    p.drawEllipse(QPointF(self.mx(x + 9), ty + 49), 2, 2)
+        self._draw_side_buttons(p, t, y + (36 if t.ornate else 30))
+        if not t.ornate:
+            p.setPen(QPen(qcolor(t.line), 1))
+            for yy in (self._wd_y - 1, self._wd_y + 34):
+                p.drawLine(QPointF(PAD, yy), QPointF(BASE_W - PAD, yy))
 
     def _away_from_today(self):
         """True when another day is selected or another month is shown (then the Today button appears)."""
@@ -1087,44 +1493,26 @@ class CalendarWidget(QWidget):
         ty, tm, _ = calview.ymd(self.cal, self.today, self.s.hijri_adjust)
         return (self.vy, self.vm) != (ty, tm)
 
-    def _draw_today_button(self, p, t, y, room):
-        """A small "Today" button beside the month arrow; only the round arrow when a long title leaves no room."""
-        acc = self._on_theme(self._accent())
-        label = tr("امروز", "Today")
-        f = make_font(14, QFont.Weight.DemiBold)
-        x0 = PAD + 52
-        pill_w = QFontMetrics(f).horizontalAdvance(label) + 40
-        compact = x0 + pill_w > room
-        rect = QRectF(x0, y + 12, 28 if compact else pill_w, 28)
-        self._nav["today"] = self.mr(rect)
-        r = self.mr(rect)
+    def _draw_today_button(self, p, t, cell):
+        """The round "go to today" arrow in a box, in an empty cell of the month (Altaf's rule: the first one after the
+        last day, else one before day 1). A month without an empty cell has it beside the month name."""
+        col = self._frame_col(t)
+        if cell is None:
+            cell = QRectF(PAD + 62, self._title_y + 24, 34, 34)
+        k = min(cell.width(), cell.height(), 42)
+        rect = self.mr(QRectF(cell.center().x() - k / 2, cell.center().y() - k / 2, k, k))
+        self._nav["today"] = rect
         hov = self._hover == "today"
-        p.setPen(QPen(QColor(acc.red(), acc.green(), acc.blue(), 230 if hov else 190), 1.3))
-        p.setBrush(QColor(acc.red(), acc.green(), acc.blue(), 80 if hov else 42))
-        p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
-        # a circular "back" arrow, at the side where reading starts
-        if compact:
-            cx = r.center().x()
-        else:
-            cx = r.right() - 14 if is_fa() else r.left() + 14
-        cy = r.center().y()
-        pen = QPen(acc, 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
-        p.setPen(pen)
+        p.setPen(QPen(orn.alpha(col, 1.0 if hov else 0.75), 1.4))
+        p.setBrush(orn.alpha(col, 0.30 if hov else 0.12))
+        p.drawRoundedRect(rect, 11, 11)
+        c, r = rect.center(), 8.0
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawArc(QRectF(cx - 5.5, cy - 5.5, 11, 11), 60 * 16, 290 * 16)
-        tip = QPointF(cx + 2.75, cy - 4.76)
-        p.drawLine(tip, QPointF(cx + 5.6, cy - 6.6))
-        p.drawLine(tip, QPointF(cx + 5.3, cy - 1.8))
-        if not compact:
-            tr_ = QRectF(r)
-            if is_fa():
-                tr_.setRight(r.right() - 24)
-            else:
-                tr_.setLeft(r.left() + 24)
-            p.setFont(f)
-            p.setPen(acc)
-            p.setLayoutDirection(Qt.LayoutDirection.RightToLeft if is_fa() else Qt.LayoutDirection.LeftToRight)
-            p.drawText(tr_, int(Qt.AlignmentFlag.AlignCenter) | int(Qt.TextFlag.TextSingleLine), label)
+        p.setPen(QPen(col, 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        p.drawArc(QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r), 60 * 16, 290 * 16)
+        tip = QPointF(c.x() + r * 0.5, c.y() - r * 0.866)
+        p.drawLine(tip, QPointF(tip.x() + 4.6, tip.y() - 2.6))
+        p.drawLine(tip, QPointF(tip.x() + 4.0, tip.y() + 4.6))
 
     def _draw_grid(self, p, t):
         s = self.s
@@ -1136,20 +1524,19 @@ class CalendarWidget(QWidget):
         cw = (BASE_W - 2 * PAD) / 7.0
         right = BASE_W - PAD
         adj = s.hijri_adjust
+        orn_ = t.ornate
+        gold, second = self._gold(t), self._second(t)
         for c in range(7):
             cx = right - (c + 0.5) * cw
-            self._text(p, week_head(cal, c), make_font(19, QFont.Weight.DemiBold), red if c == 6 else sub,
-                       QRectF(cx - cw / 2, self._wd_y, cw, 30), Qt.AlignmentFlag.AlignCenter)
-        # row separators
-        p.setPen(QPen(qcolor(t.line, 28), 1))
-        for r in range(1, self._rows):
-            yy = self._grid_y + r * RH - 1
-            p.drawLine(QPointF(PAD, yy), QPointF(BASE_W - PAD, yy))
+            self._text(p, week_head(cal, c), make_font(18, QFont.Weight.Bold), red if c == 6 else text,
+                       QRectF(cx - cw / 2, self._wd_y, cw, 34), Qt.AlignmentFlag.AlignCenter)
 
         days, day_notes, day_hol = self._month()
         f_big = make_font(25, QFont.Weight.Bold)
         f_small = make_font(13, QFont.Weight.Medium)
         row, last_col = 0, -1
+        yaqut = t.key == "yaqut"
+        frame = self._frame_col(t)
         for d in days:
             col = week_col(cal, d)
             if col <= last_col:
@@ -1168,8 +1555,8 @@ class CalendarWidget(QWidget):
             is_today = d == self.today
             if self._hover == d and not self._in_layer:      # (the cached picture leaves the hover tint out)
                 self._rr(p, rect, 12, QColor(255, 255, 255, 28 if t.dark else 55))
-            if hol:
-                self._rr(p, rect, 12, qcolor(t.holiday, 55), qcolor(t.holiday, 190), 1.4)
+            if hol and not (is_today and s.mark_today):
+                self._rr(p, rect, 12, qcolor(t.holiday, 26 if orn_ else 34), qcolor(t.holiday, 120), 1.2)
             if notes and s.highlight_notes:
                 past = d < self.today                 # days gone by: the marking is faded
                 full = [n for n in notes if n.highlight == "full"]
@@ -1182,13 +1569,19 @@ class CalendarWidget(QWidget):
                     p.setPen(Qt.PenStyle.NoPen)
                     p.setBrush(hexcolor(n.color or s.note_color, 90 if past else 255))
                     p.drawEllipse(QPointF(self.mx(rect.left() + 8 + i * 8), rect.top() + 8), 2.8, 2.8)
-            if is_today and s.mark_today:
-                self._rr(p, rect, 12, None, accent, 2.2)
+            today_disc = is_today and s.mark_today
+            if today_disc:
+                self._draw_today_cell(p, t, self.mr(rect), frame)
             if d == self.sel and d != self.today:
-                self._rr(p, rect, 12, QColor(accent.red(), accent.green(), accent.blue(), 40),
-                         QColor(accent.red(), accent.green(), accent.blue(), 200), 1.4)
+                self._rr(p, rect, 12, orn.alpha(frame, 0.16), orn.alpha(frame, 0.9), 1.5)
             col_main = red if (is_fri or hol) else text
             col_sub = red if (is_fri or hol) else sub
+            if today_disc:
+                if orn_ and t.dark:
+                    col_main = QColor(255, 255, 255)
+                elif not (is_fri or hol):
+                    col_main = text if yaqut else second if orn_ or t.key == "minimal" else text
+                col_sub = orn.alpha(col_main, 0.85) if t.dark else sub
             sh1, sh2 = self._show_cal(c1), self._show_cal(c2)
             if sh1 or sh2:
                 main_rect = QRectF(cx - cw / 2, top + 6, cw, 34)
@@ -1196,17 +1589,54 @@ class CalendarWidget(QWidget):
                 main_rect = QRectF(cx - cw / 2, top + 2, cw, RH - 4)
             self._text(p, calview.num(cal, main_d), f_big, col_main, main_rect,
                        Qt.AlignmentFlag.AlignCenter, rtl=cal != "gregorian")
-            acc = self._on_theme(accent)
+            acc = frame if not today_disc else col_main
             sh1 = sh1 and calview.has_date(c1, d)          # no Islamic digit before 1 AH
             sh2 = sh2 and calview.has_date(c2, d)
+            c1_col = c2_col = col_sub
+            if orn_ and not (is_fri or hol or today_disc):  # the Islamic digits in the ornament colour, the other in the second
+                hc, oc = orn.mix(gold, text, 0.25), (second if not yaqut else sub)
+                c1_col, c2_col = (hc if c1 == "hijri" else oc), (hc if c2 == "hijri" else oc)
             if sh1:
-                self._text(p, calview.num(c1, d1), f_small, acc if d1 == 1 else col_sub,
+                self._text(p, calview.num(c1, d1), f_small, acc if d1 == 1 else c1_col,
                            QRectF(cx - (17 if sh2 else 0) - 15, top + 40, 30, 18), Qt.AlignmentFlag.AlignCenter,
                            rtl=c1 != "gregorian")
             if sh2:
-                self._text(p, calview.num(c2, d2), f_small, acc if d2 == 1 else col_sub,
+                self._text(p, calview.num(c2, d2), f_small, acc if d2 == 1 else c2_col,
                            QRectF(cx + (17 if sh1 else 0) - 15, top + 40, 30, 18), Qt.AlignmentFlag.AlignCenter,
                            rtl=c2 != "gregorian")
+
+        if self._away_from_today():
+            first, last = week_col(cal, days[0]), last_col
+            cell = None
+            if last < 6:
+                cell = (last + 1, row)
+            elif first > 0:
+                cell = (first - 1, 0)
+            if cell:
+                cell = QRectF(right - (cell[0] + 1) * cw, self._grid_y + cell[1] * RH, cw, RH)
+            self._draw_today_button(p, t, cell)
+
+    def _draw_today_cell(self, p, t, r, frame):
+        """Today's box: an arch in Yaqut, a gradient box with a glowing edge in the other themes."""
+        path = QPainterPath()
+        if t.key == "yaqut":
+            path = orn.arch_path(r.adjusted(4, -5, -4, 1), 20, 6)
+        else:
+            path.addRoundedRect(r.adjusted(2, 0, -2, 0), 12, 12)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for w_, a_ in ((7, .10), (4, .18)):
+            p.setPen(QPen(orn.alpha(frame, a_), w_))
+            p.drawPath(path)
+        g = orn.QLinearGradient(r.left(), r.top(), r.right(), r.bottom())
+        base = QColor(*t.base)
+        if t.dark:
+            c = QColor(0xA8, 0x4F, 0x4A) if t.key == "yaqut" else self._second(t) if t.key != "minimal" else frame
+            g.setColorAt(0, orn.mix(base, c, 0.95 if t.ornate else 0.30)); g.setColorAt(1, orn.mix(base, c, 0.60 if t.ornate else 0.12))
+        else:
+            g.setColorAt(0, orn.mix(base, frame, 0.10)); g.setColorAt(1, orn.mix(base, frame, 0.42))
+        p.setPen(QPen(frame, 1.7))
+        p.setBrush(orn.QBrush(g))
+        p.drawPath(path)
 
     def _countdown(self, d):
         k = (d - self.today).days
@@ -1220,8 +1650,11 @@ class CalendarWidget(QWidget):
         red = qcolor(t.holiday)
         y = self._ev_y
         cal = self.cal
-        p.setPen(QPen(qcolor(t.line), 1))
-        p.drawLine(QPointF(PAD, y), QPointF(BASE_W - PAD, y))
+        if t.ornate:
+            orn.gold_line(p, PAD, BASE_W - PAD, y, self._gold(t))
+        else:
+            p.setPen(QPen(qcolor(t.line), 1))
+            p.drawLine(QPointF(PAD, y), QPointF(BASE_W - PAD, y))
         y += 10
         f = make_font(15, QFont.Weight.Medium)
         fm = QFontMetrics(f)
@@ -1230,9 +1663,8 @@ class CalendarWidget(QWidget):
             self._text(p, tr("رویدادی برای این ماه ثبت نشده است", "No events this month"), f, sub,
                        QRectF(PAD, y, BASE_W - 2 * PAD, EVENT_LH), Qt.AlignmentFlag.AlignCenter)
             return
-        shown = self._events[:self._max_ev]
         label_w, cd_w = 104, 84
-        for ev in shown:
+        for ev in self._events:
             _y, jm, jd = calview.ymd(cal, ev.d, self.s.hijri_adjust)
             if ev.kind == "holiday":
                 colr = red
@@ -1266,17 +1698,13 @@ class CalendarWidget(QWidget):
                 self._text(p, cd, make_font(13, QFont.Weight.Medium), sub, QRectF(PAD, y, cd_w - 6, EVENT_LH),
                            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             y += EVENT_LH
-        extra = len(self._events) - len(shown)
-        if extra > 0:
-            self._text(p, tr(f"و {fa(extra)} مورد دیگر…", f"+{extra} more…"), f, sub,
-                       QRectF(PAD, y, BASE_W - 2 * PAD, EVENT_LH), Qt.AlignmentFlag.AlignCenter)
 
     # ------------------------------------------------------------------ mouse
     def _logical(self, pos):
-        return QPointF((pos.x() - self._coff.x()) / self.sc, (pos.y() - self._coff.y()) / self.sc)
+        return QPointF((pos.x() - self._coff.x()) / self.sc, (pos.y() - self._coff.y() + self._scroll) / self.sc)
 
     def _hit(self, pt):
-        for name in ("today", "prev", "next", "title"):
+        for name in ("mode", "gear", "today", "prev", "next", "title"):
             r = self._nav.get(name)
             if r is not None and r.contains(pt):
                 return name
@@ -1293,18 +1721,27 @@ class CalendarWidget(QWidget):
         if self._tile_on() and self._tk < 1.0:
             self._tile_mouse_move(e)
             return
+        if self._scroll_grab is not None:
+            if e.buttons() & Qt.MouseButton.LeftButton:
+                self._bar_drag(e.position().y())
+                return
+            self._scroll_grab = None                   # (the release never reached us)
         pt = self._logical(e.position())
-        h = self._hit(pt)
+        h = "bar" if self._on_bar(e.position()) else self._hit(pt)
         tip = ""
         if h == "today":
             tip = tr("رفتن به امروز", "Go to today")
+        elif h == "mode":
+            tip = tr("نسخه‌ی روشن", "Light version") if self.theme.dark else tr("نسخه‌ی تیره", "Dark version")
+        elif h == "gear":
+            tip = tr("تنظیمات", "Settings")
         if isinstance(h, date):
             adj = self.s.hijri_adjust
             parts = self._day_hol(h) + [
                 ("✓ " if self.store.is_done(n, h) else "") + n.text for n in self._day_notes(h)]
             tip = "\n".join(parts)
             self.setCursor(Qt.CursorShape.PointingHandCursor)
-        elif h is not None:
+        elif h is not None and h != "bar":
             self.setCursor(Qt.CursorShape.PointingHandCursor)
         else:
             self.unsetCursor()
@@ -1327,6 +1764,13 @@ class CalendarWidget(QWidget):
         if self._tile_on() and self._tk < 1.0:
             self._tile_press = e.position()            # a click opens the calendar, a drag moves the tile
             return
+        if self._on_bar(e.position()):                 # the scroll bar: drag the handle, or jump to the place clicked
+            handle = self._bar_rects()[1]
+            y = e.position().y()
+            self._scroll_grab = y - handle.y() if handle.top() <= y <= handle.bottom() else handle.height() / 2
+            self._press_pos, self._press_t, self._press_hit = e.position(), time.monotonic(), "bar"   # (keeps it open)
+            self._bar_drag(y)
+            return
         pt = self._logical(e.position())
         h = self._hit(pt)
         if h is None:
@@ -1347,6 +1791,10 @@ class CalendarWidget(QWidget):
                 if moved <= 6:
                     self._tile_open()                  # a click opens it at once (no waiting for the 0.15 s)
             return
+        if e.button() == Qt.MouseButton.LeftButton and self._scroll_grab is not None:
+            self._scroll_grab = self._press_pos = None
+            self.update()
+            return
         if e.button() != Qt.MouseButton.LeftButton or self._press_pos is None:
             return
         moved = (e.position() - self._press_pos).manhattanLength()
@@ -1357,7 +1805,11 @@ class CalendarWidget(QWidget):
         pt = self._logical(e.position())
         if self._hit(pt) != h:
             return
-        if h == "prev":
+        if h == "mode":
+            self.toggle_dark()
+        elif h == "gear":
+            self.settingsRequested.emit()
+        elif h == "prev":
             self.shift_month(-1)
         elif h == "next":
             self.shift_month(1)
@@ -1369,11 +1821,15 @@ class CalendarWidget(QWidget):
             self.select_day(h[1])
 
     def wheelEvent(self, e):
+        """The wheel scrolls the calendar to the events hidden below. (It never changes the month: Altaf, 1.6.1.)"""
+        e.accept()
         if self._tile_on() and self._tk < 1.0:
             return
-        dy = e.angleDelta().y()
-        if dy:
-            self.shift_month(-1 if dy > 0 else 1)
+        px = e.pixelDelta().y()
+        if px:                                         # a touchpad: follow the fingers
+            self.scroll_to(self._scroll_to - px, smooth=False)
+        elif e.angleDelta().y():
+            self.scroll_to(self._scroll_to - e.angleDelta().y() / 120 * WHEEL_STEP * self.sc)
 
     def mouseDoubleClickEvent(self, e):
         self._note_input(e)
@@ -1381,7 +1837,7 @@ class CalendarWidget(QWidget):
             return
         if self._tile_on() and (self._tk < 1.0 or time.monotonic() - self._t_open_at < 0.6):
             return                                     # the second click of a double-click on the tile: ignore
-        h = self._hit(self._logical(e.position()))
+        h = None if self._on_bar(e.position()) else self._hit(self._logical(e.position()))
         if isinstance(h, date):
             self.select_day(h)
             self.dayClicked.emit(h)
@@ -1392,31 +1848,42 @@ class CalendarWidget(QWidget):
             self.mousePressEvent(e)
 
     def contextMenuEvent(self, e):
-        self.build_menu().exec(e.globalPos())
+        m = self.build_menu()
+        m.exec(e.globalPos())
+        m.deleteLater()
+
+    def _menu_dates(self):
+        d, adj = date.today(), self.s.hijri_adjust
+        rest = [c for c in calview.CALS if c != self.cal and calview.has_date(c, d)]
+
+        def full(c):
+            y, m, dd = calview.ymd(c, d, adj)
+            return f"{calview.num(c, dd)} {calview.month_name(c, m)} {calview.num(c, y)}"
+        return f"{weekday_full(sat_index(d))} {full(self.cal)}", " • ".join(full(c) for c in rest)
 
     def build_menu(self, parent=None) -> QMenu:
-        m = QMenu(parent or self)
-        m.setLayoutDirection(layout_dir())
-        items = [
-            (tr("رفتن به امروز", "Go to today"), self.go_today),
-            (tr("تنظیمات…", "Settings…"), self.settingsRequested.emit),
-            (tr("مدیریت و جستجوی یادداشت‌ها…", "Manage and search notes…"), self.notesManagerRequested.emit),
-            (tr("مرور هفتگی…", "Weekly review…"), self.weeklyReviewRequested.emit),
-            (tr("نمای سالانه…", "Year view…"), self.yearViewRequested.emit),
-            (tr("مبدل تاریخ…", "Date converter…"), lambda: self.dateToolsRequested.emit(0)),
-            (tr("فاصله‌ی دو تاریخ…", "Days between dates…"), lambda: self.dateToolsRequested.emit(1)),
-            (tr("خروجی گرفتن (PDF / اکسل)…", "Export (PDF / Excel)…"), self.exportRequested.emit),
-            (None, None),
-            (tr(f"دربارهٔ {APP_NAME_FA}…", f"About {APP_NAME_EN}…"), self.aboutRequested.emit),
-            (tr("خروج", "Quit"), self.quitRequested.emit),
-        ]
-        for label, fn in items:
-            if label is None:
-                m.addSeparator()
-            else:
-                a = QAction(label, m)
-                a.triggered.connect(fn)
-                m.addAction(a)
+        m = look.ThemedMenu(parent or self)
+        m.add_widget(look._MenuHead(self._menu_dates))
+        quick = look._MenuThemes(self.ss)
+        quick.picked.connect(lambda key: self.themePicked.emit(key, ""))
+        quick.mode.connect(lambda key: self.themePicked.emit("", key))
+        quick.picked.connect(lambda _k: m.retint())
+        quick.mode.connect(lambda _k: m.retint())
+        m.add_widget(quick)
+        m.addSeparator()
+        m.add(tr("رفتن به امروز", "Go to today"), self.go_today, "today")
+        m.add(tr("یادداشت تازه برای امروز…", "New note for today…"), lambda: self.dayClicked.emit(date.today()), "plus")
+        m.add(tr("مدیریت و جستجوی یادداشت‌ها…", "Manage and search notes…"), self.notesManagerRequested.emit, "search")
+        m.add(tr("مرور هفتگی…", "Weekly review…"), self.weeklyReviewRequested.emit, "week")
+        m.addSeparator()
+        m.add(tr("نمای سالانه…", "Year view…"), self.yearViewRequested.emit, "year")
+        m.add(tr("مبدل تاریخ…", "Date converter…"), lambda: self.dateToolsRequested.emit(0), "convert")
+        m.add(tr("فاصله‌ی دو تاریخ…", "Days between dates…"), lambda: self.dateToolsRequested.emit(1), "between")
+        m.add(tr("خروجی گرفتن (PDF / اکسل)…", "Export (PDF / Excel)…"), self.exportRequested.emit, "export")
+        m.addSeparator()
+        m.add(tr("تنظیمات…", "Settings…"), self.settingsRequested.emit, "gear")
+        m.add(tr(f"دربارهٔ {APP_NAME_FA}…", f"About {APP_NAME_EN}…"), self.aboutRequested.emit, "info")
+        m.add(tr("خروج", "Quit"), self.quitRequested.emit, "power", danger=True)
         return m
 
     # ------------------------------------------------------------------ move / save
@@ -1657,6 +2124,7 @@ class CalendarWidget(QWidget):
             return
         if self._tk <= 0.0:
             self._tile_set_anchor()
+            self.scroll_to(0, smooth=False)                            # it always opens at the top
         self._t_hover = self._t_away = None
         self._out_click = False
         self._was_down = self._button_down()

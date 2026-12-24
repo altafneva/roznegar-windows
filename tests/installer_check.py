@@ -5,7 +5,7 @@
 3. installing the same setup again while the app runs (an upgrade): the app is closed, upgraded, the notes are kept
 4. uninstalling removes the program but never the notes
 
-usage: python tests/installer_check.py dist-installer\\Mawaqit-Setup-1.2.0.exe
+usage: python tests/installer_check.py dist-installer\\Mawaqit-Setup-1.6.2.exe
 """
 import json
 import os
@@ -94,7 +94,8 @@ def main():
     if texts(NEW) != ["note from Roznegar"]:
         fail(f"notes not moved over: {texts(NEW)}")
     s = json.loads((NEW / "settings.json").read_text(encoding="utf-8"))
-    if s.get("theme") != "rose_glass" or s.get("language") != "en":
+    # settings from before 1.5 switch once to Yaqut (the 1.5 default); everything else is kept
+    if s.get("theme") != "firouzeh" or s.get("language") != "en" or s.get("autostart") is not True:
         fail(f"settings not kept: {s}")
     v = run_value("Mawaqit") or ""
     if "Mawaqit.exe" not in v:
@@ -105,6 +106,8 @@ def main():
     time.sleep(1)
     st = NoteStore(NEW / "notes.json")
     st.add(date(2026, 12, 21), "note added in Mawaqit")
+    s["theme"] = "minimal"                        # a theme chosen in 1.5 must survive the upgrade
+    (NEW / "settings.json").write_text(json.dumps(s), encoding="utf-8")
     subprocess.Popen([str(EXE)])
     time.sleep(8)
     if not running():
@@ -121,6 +124,9 @@ def main():
         fail("Mawaqit.exe does not run after the upgrade")
     if texts(NEW) != ["note added in Mawaqit", "note from Roznegar"]:
         fail(f"notes changed after the upgraded app started: {texts(NEW)}")
+    s = json.loads((NEW / "settings.json").read_text(encoding="utf-8"))
+    if s.get("theme") != "minimal":
+        fail(f"the chosen theme was not kept by the upgrade: {s.get('theme')}")
 
     step("uninstall keeps the notes")
     unins = sorted(APP_DIR.glob("unins*.exe"))
