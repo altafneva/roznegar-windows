@@ -5,7 +5,7 @@
 3. installing the same setup again while the app runs (an upgrade): the app is closed, upgraded, the notes are kept
 4. uninstalling removes the program but never the notes
 
-usage: python tests/installer_check.py dist-installer\\Mawaqit-Setup-1.6.2.exe
+usage: python tests/installer_check.py dist-installer\\Mawaqit-Setup-1.6.3.exe
 """
 import json
 import os

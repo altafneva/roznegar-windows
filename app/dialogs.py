@@ -294,6 +294,15 @@ class NoteDialog(QDialog):
         r1.addWidget(self.n)
         r1.addStretch(1)
         rv.addWidget(Chips(self.kind))
+        # one click for "every Islamic month" (Altaf 2026-12-24); the day is chosen below
+        self.btn_hijri = button(tr("هر ماه قمری", "Every Islamic month"), "repeat")
+        self.btn_hijri.setCheckable(True)
+        self.btn_hijri.setProperty("chip", True)
+        self.btn_hijri.clicked.connect(self._every_islamic_month)
+        hr = QHBoxLayout()
+        hr.addWidget(self.btn_hijri)
+        hr.addStretch(1)
+        rv.addLayout(hr)
         rv.addLayout(r1)
 
         self.cal_row = QWidget()
@@ -306,6 +315,26 @@ class NoteDialog(QDialog):
         cr.addWidget(self.cal)
         cr.addStretch(1)
         rv.addWidget(self.cal_row)
+
+        # monthly notes: the day of the month, e.g. the 29th of every Islamic month
+        self._mday = None                        # the picked day; None = the day of the note's own date
+        self._mday_from = d                      # the first picked day on or after this date is the start
+        self._setting_mday = False
+        self.mday_row = QWidget()
+        md = QHBoxLayout(self.mday_row)
+        md.setContentsMargins(0, 0, 0, 0)
+        md.addWidget(QLabel(tr("روز ماه:", "Day of the month:")))
+        self.mday = QSpinBox()
+        self.mday.setMinimumWidth(78)
+        self.mday.setRange(1, 31)
+        self.mday.valueChanged.connect(self._mday_changed)
+        md.addWidget(self.mday)
+        md.addStretch(1)
+        rv.addWidget(self.mday_row)
+        self.mday_hint = QLabel(tr("در ماه‌های کوتاه‌تر، روز آخر ماه یادآوری می‌شود.", "In shorter months it comes on the last day."))
+        self.mday_hint.setProperty("hint", True)
+        self.mday_hint.setWordWrap(True)
+        rv.addWidget(self.mday_hint)
 
         self.wd_row = QWidget()
         wr = look.FlowLayout(self.wd_row, 10)
@@ -449,8 +478,38 @@ class NoteDialog(QDialog):
     def _note_date_changed(self):
         if self._loading:
             return
+        self._mday = None                            # a date chosen by hand brings its own day of the month
+        self._mday_from = self._start()
         self._set_roff(self._roff)                   # the reminder keeps its distance to the note
         self._refresh_rule_ui()
+
+    # ---------------------------------------------------------------- day of the month
+    def _every_islamic_month(self):
+        self.n.setValue(1)
+        self.cal.setCurrentIndex(self.cal.findData("hijri"))
+        self.kind.setCurrentIndex(self.kind.findData("months"))
+        self._refresh_rule_ui()                      # (a second click must not leave the button unpressed)
+
+    def _mday_changed(self, day):
+        if self._loading or self._setting_mday:
+            return
+        self._mday = day
+        self._refresh_rule_ui()
+
+    def _sync_mday(self):
+        """Monthly notes: move the note's date to the first picked day, and show the day in the box."""
+        cal = self.cal.currentData()
+        if self._mday is not None:
+            self._mday = min(self._mday, repeat.max_day(cal))
+            when = repeat.first_on_day(cal, self._mday, self._mday_from, self.adj)
+            if when != self._start():
+                self.note_date.set_date(when)
+                self._set_roff(self._roff)
+        self._setting_mday = True
+        self.mday.setRange(1, repeat.max_day(cal))
+        self.mday.setValue(self._mday or calview.ymd(cal, self._start(), self.adj)[2])
+        self._setting_mday = False
+        self.mday_hint.setVisible(self.mday.value() > (28 if cal == "gregorian" else 29))
 
     def _rem_switched(self, on):
         """A new reminder starts on today's date (when the note is today or later), then the time is chosen."""
@@ -477,6 +536,11 @@ class NoteDialog(QDialog):
     def _refresh_rule_ui(self, *_):
         k = self.kind.currentData()
         rep = k != "none"
+        self.btn_hijri.setChecked(k == "months" and self.cal.currentData() == "hijri" and self.n.value() == 1)
+        self.mday_row.setVisible(k == "months")
+        self.mday_hint.setVisible(False)
+        if k == "months" and not self._loading:
+            self._sync_mday()
         self.date_all.setText(" • ".join(long_date(self._start(), self.adj, self.ss.data.primary_cal)))
         self.date_hint.setVisible(rep)
         self.rem_on_lbl.setVisible(not rep)
@@ -513,6 +577,8 @@ class NoteDialog(QDialog):
         kw = {"n": self.n.value(), "cal": "gregorian"}
         if k in ("months", "years", "nth_weekday"):
             kw["cal"] = self.cal.currentData()
+        if k == "months" and self._mday is not None:
+            kw["ad"] = self._mday
         if k == "weeks":
             kw["weekdays"] = [i for i, c in enumerate(self.wd_checks) if c.isChecked()] or None
         if k == "nth_weekday":
@@ -537,6 +603,9 @@ class NoteDialog(QDialog):
         self.kind.setCurrentIndex(max(0, self.kind.findData(k)))
         self.n.setValue(int(rule.get("n", 1) or 1))
         self.cal.setCurrentIndex(max(0, self.cal.findData(rule.get("cal", "gregorian"))))
+        ad = int(rule.get("ad") or 0) if k == "months" else 0
+        own = calview.ymd(rule.get("cal", "gregorian"), start, self.adj)[2]
+        self._mday, self._mday_from = (ad if ad > 0 and ad != own else None), start
         wds = rule.get("weekdays") or [sat_index(start)]
         for i, c in enumerate(self.wd_checks):
             c.setChecked(i in wds)
