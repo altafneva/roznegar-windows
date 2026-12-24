@@ -130,7 +130,56 @@ def main():
                 beside = r.right() <= c - tw / 2 or r.left() >= c + tw / 2
                 assert beside or r.top() >= w._nav["title"].bottom(), (lang, cal, w.vy, w.vm)
                 assert not any(box.contains(r.center()) for box, _d in w._cells), (lang, cal, w.vy, w.vm)
-    print("speed / today-button test OK")
+
+    # --- 1.6.1: the wheel scrolls to the events hidden below and never changes the month
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QWheelEvent
+
+    def wheel(dy):
+        pt = QPointF(150, 200)
+        w.wheelEvent(QWheelEvent(pt, w.mapToGlobal(pt), QPoint(), QPoint(0, dy), Qt.MouseButton.NoButton,
+                                 Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False))
+    s.language, s.primary_cal = "fa", "solar"
+    ctrl._settings_changed()
+    w.go_today()
+    days = w.days_of_view()
+    added = [ctrl.store.add(d_, f"event {i}") for i, d_ in enumerate(days)]
+    w.refresh()
+    assert w.height() <= w._avail().height(), "the window must fit the screen"
+    assert w._max_scroll() > 0
+    month = (w.vy, w.vm)
+    wheel(-120)
+    QTest.qWait(400)
+    assert (w.vy, w.vm) == month and 0 < w._scroll <= w._max_scroll()
+    for _ in range(40):
+        wheel(-120)
+    QTest.qWait(700)
+    assert w._scroll == w._max_scroll() and (w.vy, w.vm) == month
+    w.grab()
+    assert len(w._ev_rects) == len(w._events) and w._events[-1].d == days[-1], "every event is listed"
+    r, d_ = w._ev_rects[-1]                                 # the last event is visible and can be clicked
+    spot = QPoint(int(r.center().x() * w.sc), int(r.center().y() * w.sc - w._scroll))
+    assert w.rect().contains(spot)
+    QTest.mouseClick(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, spot)
+    assert w.sel == d_ and w._scroll == w._max_scroll(), "choosing an event keeps the place"
+    bar = w._bar_rects()[1].center().toPoint()             # the scroll bar can be dragged back up
+    QTest.mousePress(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, bar)
+    w._bar_drag(0)
+    QTest.mouseRelease(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, bar)
+    assert w._scroll == 0 and w._scroll_grab is None and w._press_pos is None
+    wheel(-360)
+    QTest.qWait(400)
+    w.shift_month(1)
+    assert w._scroll == 0, "another month starts at the top"
+    for n_ in added:
+        ctrl.store.delete(n_.id)
+    s.scale = 40                                            # a calendar that fits completely does not scroll
+    ctrl._settings_changed()
+    w.go_today()
+    if w._max_scroll() == 0:
+        wheel(-120)
+        assert w._scroll == 0 and w._bar_rects() is None
+    print("speed / today-button / scrolling test OK")
 
 
 if __name__ == "__main__":

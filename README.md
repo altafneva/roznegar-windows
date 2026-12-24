@@ -26,7 +26,7 @@ Your notes and settings from the older "IranCalendarWidget" version are copied a
 
 ## Using it
 - **Drag** the widget by an empty area; click a day to add notes; click the month title to jump to today;
-  arrows or mouse wheel change the month. **Right-click** (widget or tray icon) for the menu.
+  arrows change the month, the mouse wheel scrolls to the events hidden below. **Right-click** (widget or tray icon) for the menu.
 - **Settings -> Language and main calendar:** Persian / English, and solar / Gregorian / Islamic as the main calendar.
   The big digits, month grid and title follow the main calendar; the other two are the small dates.
   In English the whole layout runs left-to-right.
@@ -107,6 +107,10 @@ Your notes and settings from the older "IranCalendarWidget" version are copied a
   dark version; by default they switch at sunrise and sunset. (Older theme names further down no longer exist.)
 - Settings, notes, the right-click menu and all other windows follow the theme and can be minimized, maximized and resized.
 - Phone pairing with a QR code: Settings > Sync > Pair a phone.
+
+## 1.6.1
+- The calendar never gets taller than the screen: all events are listed and the mouse wheel (or the slim scroll bar) scrolls
+  to the hidden ones. The wheel no longer changes the month.
 
 ## Notes, reminders, themes (new)
 - The note dialog has a "Date of the note" field: set it for a new note or change it for an existing one (for a repeating note it is the start of the series).

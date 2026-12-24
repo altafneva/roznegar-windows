@@ -6,7 +6,7 @@ import time
 from datetime import date, datetime, timedelta
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QColor, QCursor, QFont, QFontMetrics, QImage, QInputDevice, QPainter,
+from PySide6.QtGui import (QColor, QCursor, QFont, QFontMetrics, QImage, QInputDevice, QLinearGradient, QPainter,
                            QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import (QDialog, QApplication, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene,
                                QMenu, QWidget)
@@ -27,7 +27,8 @@ BASE_W = 560
 PAD = 26
 RH = 62            # grid row height
 RADIUS = 28
-MAX_EVENT_LINES = 8
+MAX_EVENT_LINES = 8          # the window grows with the events up to this many lines; the rest is reached by scrolling
+WHEEL_STEP = 96              # how far one notch of the mouse wheel scrolls
 EVENT_LH = 25
 OCC_LH = 24        # one line of the day's occasions box
 TILE_SMALL, TILE_BIG = 96, 256          # tile mode sizes (Explorer's "large" / "extra large" icons)
@@ -170,7 +171,14 @@ class CalendarWidget(QWidget):
         self._was_down = False
         self._diag_t = 0.0
         self._t_open_at = 0.0
-        self._full_w = self._full_h = 0
+        self._full_w = self._full_h = 0  # the calendar's window
+        self._layer_h = 0                # the whole calendar, down to the last event (taller than the window: it scrolls)
+        self._scroll = 0.0               # how far it is scrolled (window pixels)
+        self._scroll_to = 0.0
+        self._scroll_grab = None         # distance of the mouse from the top of the scroll bar's handle while dragging it
+        self._scroll_anim = QTimer(self)
+        self._scroll_anim.setInterval(15)
+        self._scroll_anim.timeout.connect(self._scroll_step)
         self._coff = QPointF(0, 0)       # where the full calendar's top-left lies inside the window while it grows
         self._anim_rect = None           # tile animation: the visible shape (screen coords); the window stays put
         # the calendar drawn once into a picture; repaints (hover, animation) copy it instead of redrawing it all
@@ -518,6 +526,7 @@ class CalendarWidget(QWidget):
         self.vy, self.vm, _ = calview.ymd(self.cal, self.today, self.s.hijri_adjust)
 
     def jump_to(self, d: date):
+        self.scroll_to(0, smooth=False)
         self.vy, self.vm, _ = calview.ymd(self.cal, d, self.s.hijri_adjust)
         self.vy, self.vm = calview.clamp_month(self.cal, self.vy, self.vm)
         self.refresh()
@@ -533,10 +542,12 @@ class CalendarWidget(QWidget):
     def go_today(self):
         self.today = date.today()
         self.sel = self.today
+        self.scroll_to(0, smooth=False)
         self._reset_view()
         self.refresh()
 
     def shift_month(self, delta):
+        self.scroll_to(0, smooth=False)
         self.vy, self.vm = calview.clamp_month(self.cal, *calview.add_months(self.cal, self.vy, self.vm, delta))
         self.refresh()
 
@@ -632,6 +643,81 @@ class CalendarWidget(QWidget):
                 self._tile_apply_geometry()
         else:
             self._fit_to_screen(bool(getattr(self.s, "full_height", False)))
+        if self._avail().height() != self._avail_h:
+            self.relayout()                           # another screen height: more or less of the calendar fits
+
+    # ------------------------------------------------------------------ scrolling
+    def _max_scroll(self) -> float:
+        return float(max(0, self._layer_h - self._full_h))
+
+    def scroll_to(self, y, smooth=True):
+        """Scroll the calendar so that `y` window pixels are hidden above."""
+        self._scroll_to = max(0.0, min(self._max_scroll(), float(y)))
+        if smooth and self.isVisible():
+            if self._scroll_to != self._scroll:
+                self._scroll_anim.start()
+            return
+        self._scroll_anim.stop()
+        if self._scroll != self._scroll_to:
+            self._scroll = self._scroll_to
+            self.update()
+
+    def _scroll_step(self):
+        if isinstance(self._hover, date):
+            self._hover = None                        # another day is under the mouse now
+        d = self._scroll_to - self._scroll
+        if abs(d) < 1.0:
+            self._scroll = self._scroll_to
+            self._scroll_anim.stop()
+        else:
+            self._scroll += d * 0.34
+        self.update()
+
+    def _bar_rects(self):
+        """(track, handle) of the slim scroll bar in the window's margin, or None when everything fits."""
+        m = self._max_scroll()
+        if m <= 0:
+            return None
+        k = self.sc
+        x = (BASE_W - 18) * k if self.mirror else 12 * k       # the reading end: right in English, left in Persian
+        track = QRectF(x, 30 * k, 6 * k, self._full_h - 60 * k)
+        h = max(36 * k, track.height() * self._full_h / self._layer_h)
+        return track, QRectF(track.x(), track.y() + (track.height() - h) * self._scroll / m, track.width(), h)
+
+    def _on_bar(self, pos) -> bool:
+        b = self._bar_rects()
+        return b is not None and b[0].adjusted(-5 * self.sc, 0, 5 * self.sc, 0).contains(pos)
+
+    def _bar_drag(self, y):
+        track, handle = self._bar_rects()
+        room = track.height() - handle.height()
+        if room > 0:
+            self.scroll_to((y - self._scroll_grab - track.y()) / room * self._max_scroll(), smooth=False)
+
+    def _draw_scroll(self, p, t):
+        """Over the calendar: a fade where more is hidden, and the scroll bar."""
+        b = self._bar_rects()
+        if b is None:
+            return
+        k, H = self.sc, float(self._full_h)
+        inset = 9.5 * k if t.ornate else 1.5
+        base, col = QColor(*t.base), self._frame_col(t)
+        fade = 34 * k
+        for shown, y0, y1 in ((self._scroll, inset, inset + fade * .7),
+                              (self._max_scroll() - self._scroll, H - inset, H - inset - fade)):
+            a = min(1.0, shown / (20 * k))                       # comes in softly as the scrolling starts
+            if a <= 0.01:
+                continue
+            g = QLinearGradient(0, y0, 0, y1)
+            g.setColorAt(0, orn.alpha(base, 0.94 * a))
+            g.setColorAt(1, orn.alpha(base, 0.0))
+            p.fillRect(QRectF(inset, min(y0, y1), self._full_w - 2 * inset, abs(y1 - y0)), g)
+        track, handle = b
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(orn.alpha(col, 0.16))
+        p.drawRoundedRect(track, track.width() / 2, track.width() / 2)
+        p.setBrush(orn.alpha(col, 0.95 if self._scroll_grab is not None or self._hover == "bar" else 0.62))
+        p.drawRoundedRect(handle, handle.width() / 2, handle.width() / 2)
 
     # ------------------------------------------------------------------ layout
     def relayout(self):
@@ -639,7 +725,6 @@ class CalendarWidget(QWidget):
         self._layer_gen += 1                     # the calendar picture must be drawn again
         self._events = self.events()
         n_ev = len(self._events)
-        self._max_ev = MAX_EVENT_LINES
         days = self.days_of_view()
         rows = -(-(week_col(self.cal, days[0]) + len(days)) // 7)
         self._rows = rows
@@ -672,16 +757,19 @@ class CalendarWidget(QWidget):
                 y += h + 14
         self._ev_y = y + 6
         full = bool(getattr(s, "full_height", False))
-        if full:
-            avail = self._avail().height() / self.sc
-            self._max_ev = max(MAX_EVENT_LINES, int((avail - self._ev_y - 14 - 14) // EVENT_LH) - 1)
-        shown = min(n_ev, self._max_ev)
-        ev_h = 14 + max(1, shown + (1 if n_ev > shown else 0)) * EVENT_LH
-        y = self._ev_y + ev_h + 14
-        if full:
-            y = max(y, self._avail().height() / self.sc)
-        self._total_h = y
-        self._full_w, self._full_h = round(BASE_W * self.sc), round(self._total_h * self.sc)
+        self._avail_h = self._avail().height()
+        avail = self._avail_h / self.sc
+        # everything down to the last event is drawn; the window shows as much as is comfortable (and fits the screen),
+        # the rest is reached with the mouse wheel. A half line at the bottom shows that there is more.
+        content = self._ev_y + 14 + max(1, n_ev) * EVENT_LH + 14
+        lines = n_ev if n_ev <= MAX_EVENT_LINES else MAX_EVENT_LINES + 0.5
+        view = avail if full else min(avail, self._ev_y + 14 + max(1, lines) * EVENT_LH + 14)
+        self._view_h = view
+        self._full_w, self._full_h = round(BASE_W * self.sc), min(self._avail_h, round(view * self.sc))
+        self._layer_h = max(self._full_h, round(content * self.sc))
+        if self._layer_h - self._full_h < 3:
+            self._layer_h = self._full_h
+        self.scroll_to(self._scroll_to, smooth=False)
         if self._tile_on():
             self._tile_apply_geometry()               # tile mode: the window size follows the tile / calendar animation
             return
@@ -868,11 +956,11 @@ class CalendarWidget(QWidget):
         """The calendar (everything above the background) drawn once into a picture at full screen resolution.
         It is drawn again only when something it shows changes; hover and animation frames just copy it."""
         dpr = self.devicePixelRatioF()
-        nav_hover = self._hover if isinstance(self._hover, str) else None
+        nav_hover = self._hover if isinstance(self._hover, str) and self._hover != "bar" else None
         key = (self._layer_gen, self.store.rev, nav_hover, self._next_prayer(), self.today, self.sel, self.vy,
-               self.vm, dpr, self._full_w, self._full_h, self.sc, t, self._accent().name())
+               self.vm, dpr, self._full_w, self._layer_h, self.sc, t, self._accent().name())
         if key != self._layer_key or self._layer_pm is None:
-            pm = QPixmap(max(1, round(self._full_w * dpr)), max(1, round(self._full_h * dpr)))
+            pm = QPixmap(max(1, round(self._full_w * dpr)), max(1, round(self._layer_h * dpr)))
             pm.setDevicePixelRatio(dpr)
             pm.fill(Qt.GlobalColor.transparent)
             q = QPainter(pm)
@@ -893,15 +981,27 @@ class CalendarWidget(QWidget):
         return self._layer_pm, self._layer_data
 
     def _paint_layer(self, p, t, off, hover):
-        """Copy the calendar picture to `off`; the hovered day's tint goes underneath it (as it always did)."""
+        """Copy the visible part of the calendar picture to `off`; the hovered day's tint goes underneath it. The inner
+        frame, the fades and the scroll bar stay in place while the calendar scrolls."""
         pm, (cells, ev_rects, nav) = self._layer(t)
         self._cells, self._ev_rects, self._nav = list(cells), list(ev_rects), dict(nav)
+        view = QRectF(off.x(), off.y(), self._full_w, self._full_h)
+        rad = max(0, min(30, getattr(self.s, "corner_radius", RADIUS)))
+        p.save()
+        p.setClipRect(view, Qt.ClipOperation.IntersectClip)
+        if self._max_scroll() > 0:
+            e = 9.0 * self.sc if t.ornate else 1.0
+            clip = QPainterPath()
+            r_ = max(0.0, rad * self.sc - e)
+            clip.addRoundedRect(view.adjusted(e, e, -e, -e), r_, r_)
+            p.setClipPath(clip, Qt.ClipOperation.IntersectClip)
+        top = QPointF(off.x(), off.y() - self._scroll)
         h = self._hover
         if hover and isinstance(h, date):
             for r, d in cells:
                 if d == h:
                     p.save()
-                    p.translate(off)
+                    p.translate(top)
                     p.scale(self.sc, self.sc)
                     p.setPen(Qt.PenStyle.NoPen)
                     p.setBrush(QColor(255, 255, 255, 28 if t.dark else 55))
@@ -909,7 +1009,19 @@ class CalendarWidget(QWidget):
                     p.drawRoundedRect(r, 12, 12)
                     p.restore()
                     break
-        p.drawPixmap(off, pm)
+        p.drawPixmap(top, pm)
+        p.restore()
+        p.save()
+        p.translate(off)
+        self._draw_scroll(p, t)
+        if t.ornate:
+            p.scale(self.sc, self.sc)
+            gold = self._gold(t)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for o, a, w in ((5.5, 0.75, 1.2), (8.5, 0.32, 0.8)):
+                p.setPen(QPen(orn.alpha(gold, a), w))
+                p.drawRoundedRect(QRectF(o, o, BASE_W - 2 * o, self._view_h - 2 * o), max(0, rad - o), max(0, rad - o))
+        p.restore()
 
     def _draw_full(self, p, t):
         if t.ornate:
@@ -948,7 +1060,7 @@ class CalendarWidget(QWidget):
 
     def _draw_ornate_back(self, p, t):
         """The theme's background: Firouzeh has a faint lattice, Yaqut a banner behind the day badge with a lattice
-        ribbon and arabesque corners; both have thin inner frames."""
+        ribbon and arabesque corners. (Their thin inner frames are drawn in _paint_layer: they do not scroll.)"""
         gold = self._gold(t)
         rad = max(0, min(30, getattr(self.s, "corner_radius", RADIUS)))
         W = BASE_W
@@ -956,7 +1068,7 @@ class CalendarWidget(QWidget):
             r = self._card_rect
             if r is not None:
                 clip = QPainterPath()
-                clip.addRoundedRect(QRectF(5.5, 5.5, W - 11, self._total_h - 11), max(0, rad - 5), max(0, rad - 5))
+                clip.addRoundedRect(QRectF(5.5, 5.5, W - 11, self._layer_h / self.sc - 11), max(0, rad - 5), max(0, rad - 5))
                 p.save()
                 p.setClipPath(clip)
                 orn.lattice(p, QRectF(0, 0, W, r.top() + 24), orn.alpha(gold, 0.30), 0.8, 30)
@@ -975,10 +1087,6 @@ class CalendarWidget(QWidget):
         else:
             top_h = (self._wd_y if self._card_rect is None else self._card_rect.bottom() + 30)
             orn.lattice(p, QRectF(0, 0, W, top_h), orn.alpha(gold, 0.16 if t.dark else 0.22), 0.8, 38, fade="down")
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        for off, a, w in ((5.5, 0.75, 1.2), (8.5, 0.32, 0.8)):
-            p.setPen(QPen(orn.alpha(gold, a), w))
-            p.drawRoundedRect(QRectF(off, off, W - 2 * off, self._total_h - 2 * off), max(0, rad - off), max(0, rad - off))
 
     def _card(self, p, t, r, radius):
         """Card background: framed in the theme's ornament colour, the theme's plain card otherwise."""
@@ -1555,9 +1663,8 @@ class CalendarWidget(QWidget):
             self._text(p, tr("رویدادی برای این ماه ثبت نشده است", "No events this month"), f, sub,
                        QRectF(PAD, y, BASE_W - 2 * PAD, EVENT_LH), Qt.AlignmentFlag.AlignCenter)
             return
-        shown = self._events[:self._max_ev]
         label_w, cd_w = 104, 84
-        for ev in shown:
+        for ev in self._events:
             _y, jm, jd = calview.ymd(cal, ev.d, self.s.hijri_adjust)
             if ev.kind == "holiday":
                 colr = red
@@ -1591,14 +1698,10 @@ class CalendarWidget(QWidget):
                 self._text(p, cd, make_font(13, QFont.Weight.Medium), sub, QRectF(PAD, y, cd_w - 6, EVENT_LH),
                            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             y += EVENT_LH
-        extra = len(self._events) - len(shown)
-        if extra > 0:
-            self._text(p, tr(f"و {fa(extra)} مورد دیگر…", f"+{extra} more…"), f, sub,
-                       QRectF(PAD, y, BASE_W - 2 * PAD, EVENT_LH), Qt.AlignmentFlag.AlignCenter)
 
     # ------------------------------------------------------------------ mouse
     def _logical(self, pos):
-        return QPointF((pos.x() - self._coff.x()) / self.sc, (pos.y() - self._coff.y()) / self.sc)
+        return QPointF((pos.x() - self._coff.x()) / self.sc, (pos.y() - self._coff.y() + self._scroll) / self.sc)
 
     def _hit(self, pt):
         for name in ("mode", "gear", "today", "prev", "next", "title"):
@@ -1618,8 +1721,13 @@ class CalendarWidget(QWidget):
         if self._tile_on() and self._tk < 1.0:
             self._tile_mouse_move(e)
             return
+        if self._scroll_grab is not None:
+            if e.buttons() & Qt.MouseButton.LeftButton:
+                self._bar_drag(e.position().y())
+                return
+            self._scroll_grab = None                   # (the release never reached us)
         pt = self._logical(e.position())
-        h = self._hit(pt)
+        h = "bar" if self._on_bar(e.position()) else self._hit(pt)
         tip = ""
         if h == "today":
             tip = tr("رفتن به امروز", "Go to today")
@@ -1633,7 +1741,7 @@ class CalendarWidget(QWidget):
                 ("✓ " if self.store.is_done(n, h) else "") + n.text for n in self._day_notes(h)]
             tip = "\n".join(parts)
             self.setCursor(Qt.CursorShape.PointingHandCursor)
-        elif h is not None:
+        elif h is not None and h != "bar":
             self.setCursor(Qt.CursorShape.PointingHandCursor)
         else:
             self.unsetCursor()
@@ -1656,6 +1764,13 @@ class CalendarWidget(QWidget):
         if self._tile_on() and self._tk < 1.0:
             self._tile_press = e.position()            # a click opens the calendar, a drag moves the tile
             return
+        if self._on_bar(e.position()):                 # the scroll bar: drag the handle, or jump to the place clicked
+            handle = self._bar_rects()[1]
+            y = e.position().y()
+            self._scroll_grab = y - handle.y() if handle.top() <= y <= handle.bottom() else handle.height() / 2
+            self._press_pos, self._press_t, self._press_hit = e.position(), time.monotonic(), "bar"   # (keeps it open)
+            self._bar_drag(y)
+            return
         pt = self._logical(e.position())
         h = self._hit(pt)
         if h is None:
@@ -1675,6 +1790,10 @@ class CalendarWidget(QWidget):
                 self._tile_press = None
                 if moved <= 6:
                     self._tile_open()                  # a click opens it at once (no waiting for the 0.15 s)
+            return
+        if e.button() == Qt.MouseButton.LeftButton and self._scroll_grab is not None:
+            self._scroll_grab = self._press_pos = None
+            self.update()
             return
         if e.button() != Qt.MouseButton.LeftButton or self._press_pos is None:
             return
@@ -1702,11 +1821,15 @@ class CalendarWidget(QWidget):
             self.select_day(h[1])
 
     def wheelEvent(self, e):
+        """The wheel scrolls the calendar to the events hidden below. (It never changes the month: Altaf, 1.6.1.)"""
+        e.accept()
         if self._tile_on() and self._tk < 1.0:
             return
-        dy = e.angleDelta().y()
-        if dy:
-            self.shift_month(-1 if dy > 0 else 1)
+        px = e.pixelDelta().y()
+        if px:                                         # a touchpad: follow the fingers
+            self.scroll_to(self._scroll_to - px, smooth=False)
+        elif e.angleDelta().y():
+            self.scroll_to(self._scroll_to - e.angleDelta().y() / 120 * WHEEL_STEP * self.sc)
 
     def mouseDoubleClickEvent(self, e):
         self._note_input(e)
@@ -1714,7 +1837,7 @@ class CalendarWidget(QWidget):
             return
         if self._tile_on() and (self._tk < 1.0 or time.monotonic() - self._t_open_at < 0.6):
             return                                     # the second click of a double-click on the tile: ignore
-        h = self._hit(self._logical(e.position()))
+        h = None if self._on_bar(e.position()) else self._hit(self._logical(e.position()))
         if isinstance(h, date):
             self.select_day(h)
             self.dayClicked.emit(h)
@@ -2001,6 +2124,7 @@ class CalendarWidget(QWidget):
             return
         if self._tk <= 0.0:
             self._tile_set_anchor()
+            self.scroll_to(0, smooth=False)                            # it always opens at the top
         self._t_hover = self._t_away = None
         self._out_click = False
         self._was_down = self._button_down()
