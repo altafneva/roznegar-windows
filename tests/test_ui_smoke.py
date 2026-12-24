@@ -330,6 +330,26 @@ def main(outdir):
     nd._save()
     assert n.roffset == 5 and n.repeating
     ctrl.store.delete(n.id)
+    # 1.6.3 (Altaf): one click for every Islamic month, then the day; the date moves to the first such day
+    from app.hijri import hijri_for as _hf
+    nd = NoteDialog(day, ctrl.store, ctrl.ss)
+    nd.edit.setPlainText("every 29th")
+    nd.btn_hijri.click()
+    assert nd.kind.currentData() == "months" and nd.cal.currentData() == "hijri" and nd.mday.maximum() == 30
+    assert nd.mday.value() == _hf(day)[2] and nd.note_date.value() == day
+    nd.mday.setValue(29)
+    nd.rem_chk.setChecked(True)
+    nd._save()
+    n = next(x for x in ctrl.store.notes if x.text == "every 29th")
+    assert n.rule["cal"] == "hijri" and n.rule["ad"] == 29 and _hf(n.start)[2] == 29 and n.rtime, (n.rule, n.greg)
+    assert 0 <= (n.start - day).days <= 30
+    # the 30th stays the 30th after the note is opened and saved again, also when it starts in a 29-day month
+    nd.note_date.set_date(_d(2026, 7, 20)); nd._note_date_changed()
+    nd.mday.setValue(30); nd._save()
+    assert n.rule["ad"] == 30 and _hf(n.start) == (1448, 2, 29), (n.rule, n.greg)
+    nd._on_select(); assert nd.mday.value() == 30
+    nd._save(); assert n.rule["ad"] == 30 and _hf(n.start) == (1448, 2, 29)
+    ctrl.store.delete(n.id)
     nd.close()
     for key in THEMES:
         sd.theme = key

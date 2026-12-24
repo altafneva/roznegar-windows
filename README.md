@@ -41,7 +41,7 @@ Your notes and settings from the older "IranCalendarWidget" version are copied a
     "only this one" or "all future ones".
   - **Repeat:** every N days / weeks (choose weekdays, e.g. Sat + Wed, or every second Thursday) / months / years,
     using the solar, Gregorian or Islamic calendar; or "first Friday / last Thursday of the month". End: never, on a
-    date, or after N times. If a month is too short for the day (31st, Esfand 30...), the last day of the month is used.
+    date, or after N times. Monthly notes: pick the day, e.g. the 29th of every Islamic month (one button). If a month is too short for the day (31st, Esfand 30...), the last day of the month is used.
   - **Yearly notes with a birth/start year** show the age ("turns 30").
   - The list under the calendar shows countdowns ("in 12 days"). Done notes are crossed out.
   - **Search** all notes in "Manage notes".

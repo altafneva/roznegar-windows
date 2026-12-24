@@ -101,7 +101,7 @@ class RenameTests(unittest.TestCase):
     def test_version_and_names(self):
         import app
         from app import winapi
-        self.assertEqual(app.__version__, "1.6.2")
+        self.assertEqual(app.__version__, "1.6.3")
         self.assertEqual((app.APP_NAME_EN, app.APP_NAME_FA), ("Mawaqit", "مواقیت"))
         cmd = winapi.firewall_commands(47331, r"C:\\Apps\\Mawaqit\\Mawaqit.exe")
         self.assertIn('delete rule name="Roznegar phone sync"', cmd)
@@ -308,6 +308,26 @@ class NoteTests(unittest.TestCase):
         n = self.store.add(start, "x", make_rule("months", start, n=3, cal="hijri"))
         hits = self.hits(n, start, 140)
         self.assertEqual([hijri.hijri_for(d)[1:] for d in hits], [(5, 27), (8, 27)])
+
+    def test_a_day_of_every_islamic_month(self):
+        # Altaf 2026-12-24: "29th of every Islamic month". The same dates are checked in the Android tests
+        frm = date(2026, 12, 24)
+        start = repeat.first_on_day("hijri", 29, frm)
+        rule = make_rule("months", start, cal="hijri", ad=29)
+        n = self.store.add(start, "x", rule)
+        hits = self.hits(n, frm, 420)
+        self.assertGreaterEqual(len(hits), 14)
+        self.assertEqual({hijri.hijri_for(d)[2] for d in hits}, {29})
+        self.assertTrue(all((b - a).days in (29, 30) for a, b in zip(hits, hits[1:])))
+        # the 30th comes on the last day of a 29-day month, also when the first month is such a month (Safar 1448)
+        start = repeat.first_on_day("hijri", 30, date(2026, 7, 20))
+        self.assertEqual(hijri.hijri_for(start), (1448, 2, 29))
+        rule = make_rule("months", start, cal="hijri", ad=30)
+        self.assertEqual(rule["ad"], 30)
+        for i in range(400):
+            d = start + timedelta(days=i)
+            self.assertEqual(repeat.matches(rule, start, d), hijri.hijri_for(d + timedelta(days=1))[2] == 1, d)
+        self.assertEqual(repeat.first_on_day("gregorian", 31, date(2027, 2, 1)), date(2027, 2, 28))
 
     def test_solar_yearly(self):
         start = jalali.from_jalali(1405, 8, 16)

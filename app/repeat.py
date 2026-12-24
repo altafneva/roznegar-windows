@@ -64,13 +64,33 @@ def make_rule(kind: str, start: date, adj: int = 0, **kw) -> dict:
     if kind in ("months", "years", "nth_weekday"):
         if rule["cal"] == "hijri" and kind == "nth_weekday":
             rule["cal"] = "gregorian"
+        # "months" may bring its own day: the 30th stays the 30th when the first month has only 29 days
+        own = int(rule.get("ad") or 0) if kind == "months" else 0
         rule["ay"], rule["am"], rule["ad"] = cal_ymd(rule["cal"], start, adj)
+        if own > 0:
+            rule["ad"] = own
     if kind == "weeks" and not rule.get("weekdays"):
         rule["weekdays"] = [sat_index(start)]
     if kind == "nth_weekday":
         rule.setdefault("wd", sat_index(start))
         rule.setdefault("nth", min(4, (start.day - 1) // 7 + 1))
     return rule
+
+
+def max_day(cal: str) -> int:
+    """The most days a month of `cal` can have."""
+    return 30 if cal == "hijri" else 31
+
+
+def first_on_day(cal: str, day: int, start: date, adj: int = 0) -> date:
+    """First date on or after `start` that is day `day` of a month of `cal` (its last day, when the month is shorter)."""
+    d = start
+    for _ in range(63):
+        y, m, dd = cal_ymd(cal, d, adj)
+        if dd == min(day, _mlen(cal, y, m, d, dd, adj)):
+            return d
+        d += timedelta(days=1)
+    return start
 
 
 def rule_from_legacy(repeat: str, start: date, hm=None, hd=None, adj: int = 0) -> dict:
@@ -176,6 +196,10 @@ def age_on(rule: dict, d: date, adj: int = 0):
     return age if age > 0 else None
 
 
+def _ordinal(n: int) -> str:
+    return f"{n}" + ("th" if 11 <= n <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th"))
+
+
 def describe(rule: dict, start: date | None = None) -> str:
     kind = rule.get("kind", "none")
     if kind == "none":
@@ -194,7 +218,13 @@ def describe(rule: dict, start: date | None = None) -> str:
         wds = rule.get("weekdays") or ([sat_index(start)] if start else [])
         s = every("هفته", "week") + (" (" + tr("، ", ", ").join(weekday_full(i) for i in sorted(wds)) + ")" if wds else "")
     elif kind == "months":
-        s = every("ماه", "month") + f" ({cal})"
+        ad = int(rule.get("ad") or 0)
+        if ad < 1:
+            s = every("ماه", "month") + f" ({cal})"
+        elif n == 1:
+            s = tr(f"روز {fa(ad)} هر ماه ({cal})", f"The {_ordinal(ad)} of every month ({cal})")
+        else:
+            s = tr(f"روز {fa(ad)}، هر {fa(n)} ماه ({cal})", f"The {_ordinal(ad)}, every {n} months ({cal})")
     elif kind == "years":
         s = every("سال", "year") + f" ({cal})"
     elif kind == "nth_weekday":

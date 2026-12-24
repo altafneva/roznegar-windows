@@ -58,6 +58,7 @@ Note fields: `id` (uuid), `text`, `greg` (ISO start date / rule anchor), `rule` 
 ### 1.6 Repeat rule (plain dict)
 `kind` none|days|weeks|months|years|nth_weekday; `n` every N (≥1); `cal` solar|gregorian|hijri (months/years/nth_weekday; nth_weekday never hijri → gregorian); `weekdays` [0..6 Sat=0] for weeks (default = start's weekday); `nth` 1..4 or −1 (last) + `wd`; `ay,am,ad` anchor in `cal` (filled from start); `end` never|date|count, `end_date`, `end_count`; `origin` optional birth/start year → show age "turns N" / «N ساله».
 Match(d): d ≥ start; none: d==start; days: (d−start)%n==0; weeks: weekday in set and whole-week diff (weeks start Saturday) %n==0; months/years: month diff %n (or %12n) == 0 and day == min(ad, month length) (31st/Esfand 30 → last day); nth_weekday: weekday==wd and ((day−1)//7+1)==nth, or last: day+7 > month length. End count: scan forward to find the Nth occurrence (cache it).
+Monthly rules may bring their own `ad` (the picked day; date = first such day, so `ad` 30 can start on a 29th). Since 1.6.3 / Android 1.7.4.
 Editing a repeating note: ask "only this one" (skip/tick that day) or "all future ones".
 
 ### 1.7 Merge (must pass the 19 test vectors in Part 5)
@@ -223,3 +224,4 @@ Optional later (to-do, not built yet): in Windows Settings, when a click on a se
 **QR pairing.** "Pair a phone" shows a QR code (`segno`; `phonesync.pair_uri`, format in PROTOCOL.md) beside the 4-digit code and address for typing; "New code" makes a fresh one.
 **1.6.1 scrolling.** The window is as tall as the calendar with up to 8 event lines (8.5 when there are more), never taller than the screen without the taskbar. Everything, with every event of the month, is drawn into one tall picture (`_layer_h`) and the window shows a part of it (`_scroll`). The mouse wheel, the touchpad and a slim scroll bar in the margin scroll it smoothly; fades show where more is hidden; the inner frame stays in place. The wheel never changes the month. Another month, today and opening the tile start at the top.
 **1.6.2.** Firouzeh is the default theme. A saved `yaqut` (the old default) switches once to Firouzeh (flag `firouzeh162`); other choices, and Yaqut picked later, stay.
+**1.6.3 (Android 1.7.4).** Monthly notes: "Every Islamic month" in one click, and a "day of the month" choice (1..30 Islamic, 1..31 otherwise) that moves the note's date to the first such day from the chosen date on. The summary names the day ("The 29th of every month (Islamic)").
