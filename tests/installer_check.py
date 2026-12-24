@@ -5,7 +5,7 @@
 3. installing the same setup again while the app runs (an upgrade): the app is closed, upgraded, the notes are kept
 4. uninstalling removes the program but never the notes
 
-usage: python tests/installer_check.py dist-installer\\Mawaqit-Setup-1.6.1.exe
+usage: python tests/installer_check.py dist-installer\\Mawaqit-Setup-1.6.2.exe
 """
 import json
 import os
@@ -95,7 +95,7 @@ def main():
         fail(f"notes not moved over: {texts(NEW)}")
     s = json.loads((NEW / "settings.json").read_text(encoding="utf-8"))
     # settings from before 1.5 switch once to Yaqut (the 1.5 default); everything else is kept
-    if s.get("theme") != "yaqut" or s.get("language") != "en" or s.get("autostart") is not True:
+    if s.get("theme") != "firouzeh" or s.get("language") != "en" or s.get("autostart") is not True:
         fail(f"settings not kept: {s}")
     v = run_value("Mawaqit") or ""
     if "Mawaqit.exe" not in v:

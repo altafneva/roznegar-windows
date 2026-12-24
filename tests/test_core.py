@@ -101,7 +101,7 @@ class RenameTests(unittest.TestCase):
     def test_version_and_names(self):
         import app
         from app import winapi
-        self.assertEqual(app.__version__, "1.6.1")
+        self.assertEqual(app.__version__, "1.6.2")
         self.assertEqual((app.APP_NAME_EN, app.APP_NAME_FA), ("Mawaqit", "مواقیت"))
         cmd = winapi.firewall_commands(47331, r"C:\\Apps\\Mawaqit\\Mawaqit.exe")
         self.assertIn('delete rule name="Roznegar phone sync"', cmd)
@@ -704,16 +704,16 @@ class TestReminderDateAndThemes(unittest.TestCase):
     def test_themes_and_corner_setting(self):
         from app.settings import SettingsStore
         from app.themes import THEMES
-        # 1.6 (Altaf 2026-12-22): exactly 5 themes, Yaqut the default; every older key becomes Yaqut
-        self.assertEqual(list(THEMES), ["yaqut", "firouzeh", "minimal", "wall_glass", "wall_solid"])
+        # 1.6 (Altaf 2026-12-22): exactly 5 themes. 1.6.2: Firouzeh is the default
+        self.assertEqual(list(THEMES), ["firouzeh", "yaqut", "minimal", "wall_glass", "wall_solid"])
         from app.settings import Settings
         from app import themes
-        self.assertEqual(Settings().theme, "yaqut")
+        self.assertEqual(Settings().theme, "firouzeh")
         self.assertEqual(Settings().theme_mode, "auto")
         self.assertEqual(Settings().prayer_method, "qom")
         self.assertEqual(Settings().prayer_shown, ["fajr", "sunrise", "dhuhr", "sunset", "maghrib", "midnight"])
         self.assertFalse(Settings().show_indian)
-        self.assertEqual(themes.resolve("rose_glass", "light").key, "yaqut")
+        self.assertEqual(themes.resolve("rose_glass", "light").key, "firouzeh")
         self.assertTrue(themes.resolve("firouzeh", "dark").dark and themes.resolve("firouzeh", "dark").ornate)
         self.assertFalse(themes.resolve("minimal", "light").dark or themes.resolve("minimal", "light").ornate)
         # automatic light / dark: by sunrise and sunset at the place (Tehran)
@@ -721,17 +721,24 @@ class TestReminderDateAndThemes(unittest.TestCase):
         self.assertFalse(themes.is_night(datetime(2026, 12, 22, 12, 0)))
         self.assertTrue(themes.is_night(datetime(2026, 12, 22, 21, 0)))
         self.assertTrue(themes.is_night(datetime(2026, 12, 22, 6, 30)))          # before sunrise (07:11)
-        # settings saved before 1.5 switch once to Yaqut + automatic; a later choice stays
+        # settings saved before 1.5 switch once to the default + automatic; a later choice stays
         pth0 = Path(tempfile.mkdtemp()) / "s.json"
         pth0.write_text(json.dumps({"theme": "royal_dark", "design14": True, "prayer_isha": True, "accent": "#123456"}))
         st0 = SettingsStore(pth0)
-        self.assertEqual((st0.data.theme, st0.data.theme_mode, st0.data.accent), ("yaqut", "auto", ""))
+        self.assertEqual((st0.data.theme, st0.data.theme_mode, st0.data.accent), ("firouzeh", "auto", ""))
         self.assertIn("isha", st0.data.prayer_shown)
         self.assertIn("midnight", st0.data.prayer_shown)
         self.assertFalse(st0.data.setup15)                                        # the first-run questions come once
         pth0.write_text(json.dumps({"theme": "minimal", "design15": True, "theme_mode": "dark"}))
         self.assertEqual((SettingsStore(pth0).data.theme, SettingsStore(pth0).data.theme_mode), ("minimal", "dark"))
         pth0.write_text(json.dumps({"theme": "gold_glass", "design15": True}))
+        self.assertEqual(SettingsStore(pth0).data.theme, "firouzeh")
+        # 1.6.2: the old default switches once to the new one; Yaqut chosen after that stays
+        pth0.write_text(json.dumps({"theme": "yaqut", "design15": True, "theme_mode": "dark"}))
+        st1 = SettingsStore(pth0)
+        self.assertEqual((st1.data.theme, st1.data.theme_mode), ("firouzeh", "dark"))
+        st1.data.theme = "yaqut"
+        st1.save()
         self.assertEqual(SettingsStore(pth0).data.theme, "yaqut")
         pth0.write_text(json.dumps({"theme": "wall_solid", "design15": True}))
         self.assertEqual(SettingsStore(pth0).data.theme, "wall_solid")
@@ -799,7 +806,7 @@ class TestWallpaperTheme(unittest.TestCase):
         r, g, b = themes.dominant_color(img)
         self.assertTrue(b > 120 and b > r + 60 and b > g + 60, (r, g, b))
         lum = lambda t: 0.299 * t[0] + 0.587 * t[1] + 0.114 * t[2]
-        self.assertEqual(themes.resolve("nope").key, "yaqut")
+        self.assertEqual(themes.resolve("nope").key, "firouzeh")
         # 1.6: the two wallpaper themes, light and dark; readable text on every wallpaper colour
         try:
             for wall in ((20, 60, 160), (250, 240, 60), (128, 128, 128), (0, 0, 0), (255, 255, 255)):

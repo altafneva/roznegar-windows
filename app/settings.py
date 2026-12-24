@@ -7,7 +7,7 @@ from typing import Optional
 
 @dataclass
 class Settings:
-    theme: str = "yaqut"               # yaqut (default) | firouzeh | minimal | wall_glass | wall_solid (themes.THEMES)
+    theme: str = "firouzeh"            # firouzeh (default) | yaqut | minimal | wall_glass | wall_solid (themes.THEMES)
     theme_mode: str = "auto"           # auto (light by day, dark after sunset at the prayer-times place) | light | dark
     accent: str = ""                   # own accent colour '#RRGGBB'; "" = the theme's own accent
     accent_follow: Optional[bool] = None   # accent colour follows the wallpaper; None = on for the wallpaper themes only
@@ -58,7 +58,8 @@ class Settings:
     wall_theme_mode: str = "auto"      # wallpaper-colour themes: auto | dark | light
     cals141: bool = True               # False/missing before 1.4.1: switch once to "solar calendar only"
     design14: bool = True              # False/missing in a settings file from before 1.4: switch once to the gold design
-    design15: bool = True              # False/missing before 1.5: switch once to Yaqut, automatic light/dark
+    design15: bool = True              # False/missing before 1.5: switch once to the default theme, automatic light/dark
+    firouzeh162: bool = True           # False/missing before 1.6.2: switch once from the old default (Yaqut) to Firouzeh
     setup15: bool = False              # the first-run questions (place, prayer method) were answered
     full_height: bool = False          # stretch from the top of the screen down to the taskbar
     tile_mode: bool = False            # show a small tile that grows into the full calendar when the mouse rests on it
@@ -100,12 +101,16 @@ class SettingsStore:
         if "cals141" not in raw:           # 1.4.1 (Altaf): only the solar calendar shown by default
             d.show_cal_gregorian = d.show_cal_hijri = False
             d.cals141 = True
-        if "design15" not in raw:          # first start of 1.5 (Altaf 2026-12-22): only 3 themes, Yaqut is the default
+        if "design15" not in raw:          # first start of 1.5 (Altaf 2026-12-22): the old themes are gone
             wall = d.theme in ("wall_glass", "wall_solid")          # 1.6: these two exist again, so keep that choice
-            d.theme, d.theme_mode, d.accent, d.ui_theme, d.design15 = d.theme if wall else "yaqut", "auto", "", "widget", True
+            d.theme, d.theme_mode, d.accent, d.ui_theme, d.design15 = d.theme if wall else "firouzeh", "auto", "", "widget", True
             if "prayer_shown" not in raw:
                 d.prayer_shown = [k for k in ("fajr", "sunrise", "dhuhr", "asr", "sunset", "maghrib", "isha", "midnight")
                                   if k not in ("asr", "isha") or raw.get("prayer_" + k)]
+        if "firouzeh162" not in raw:       # 1.6.2 (Altaf 2026-12-24): Firouzeh is the default instead of Yaqut. A saved
+            if d.theme == "yaqut":         # "yaqut" was nearly always just the old default; every other choice stays
+                d.theme = "firouzeh"
+            d.firouzeh162 = True
         from .themes import migrate
         d.theme = migrate(d.theme)
         if d.theme_mode not in ("auto", "dark", "light"):

@@ -22,8 +22,8 @@ class Theme:
 
 
 # 1.5 (Altaf 2026-12-22): exactly three themes, each with a light and a dark version (same colours as the phone):
-# Yaqut (rose / navy, the DEFAULT), Firouzeh (teal / gold, the 1.4 gold design) and Minimal. Every other key from an
-# older settings file becomes Yaqut (migrate()). Light or dark: automatic by the city's sunrise / sunset, or fixed.
+# Yaqut (rose / navy), Firouzeh (teal / gold, the 1.4 gold design, the DEFAULT) and Minimal. Every other key from an
+# older settings file becomes the default (migrate()). Light or dark: automatic by the city's sunrise / sunset, or fixed.
 # 1.6 (Altaf 2026-12-23): five themes. The two wallpaper-colour themes of 1.2 are back, wall_glass (the blurred wallpaper
 # shines through) and wall_solid (one plain colour), now also with a light and a dark version that follow the sun.
 def _t(key, fa_, en, dark, base, text, sub, hol, card, border, ornate, gold, teal, accent):
@@ -34,16 +34,16 @@ def _t(key, fa_, en, dark, base, text, sub, hol, card, border, ornate, gold, tea
 
 
 VARIANTS = {
-    ("yaqut", False): _t("yaqut", "یاقوت (پیش‌فرض)", "Yaqut (default)", False, (251, 244, 239), (31, 42, 68),
+    ("yaqut", False): _t("yaqut", "یاقوت", "Yaqut", False, (251, 244, 239), (31, 42, 68),
                          (138, 110, 102), (200, 72, 60), (255, 251, 248), (217, 165, 146), True, (184, 115, 95),
                          (184, 115, 95), (184, 115, 95)),
-    ("yaqut", True): _t("yaqut", "یاقوت (پیش‌فرض)", "Yaqut (default)", True, (14, 26, 46), (244, 234, 228),
+    ("yaqut", True): _t("yaqut", "یاقوت", "Yaqut", True, (14, 26, 46), (244, 234, 228),
                         (169, 179, 198), (240, 123, 108), (25, 42, 72), (208, 154, 134), True, (226, 164, 142),
                         (79, 169, 160), (226, 164, 142)),
-    ("firouzeh", False): _t("firouzeh", "فیروزه", "Firouzeh", False, (251, 247, 239), (28, 53, 80), (125, 110, 88),
+    ("firouzeh", False): _t("firouzeh", "فیروزه (پیش‌فرض)", "Firouzeh (default)", False, (251, 247, 239), (28, 53, 80), (125, 110, 88),
                             (208, 72, 72), (255, 253, 248), (198, 164, 90), True, (174, 138, 62), (42, 140, 140),
                             (174, 138, 62)),
-    ("firouzeh", True): _t("firouzeh", "فیروزه", "Firouzeh", True, (11, 34, 50), (243, 235, 216), (163, 181, 191),
+    ("firouzeh", True): _t("firouzeh", "فیروزه (پیش‌فرض)", "Firouzeh (default)", True, (11, 34, 50), (243, 235, 216), (163, 181, 191),
                            (240, 123, 108), (20, 56, 76), (210, 174, 92), True, (216, 181, 98), (47, 165, 155),
                            (216, 181, 98)),
     ("minimal", False): _t("minimal", "مینیمال", "Minimal", False, (246, 244, 239), (30, 36, 48), (122, 127, 136),
@@ -67,17 +67,17 @@ for _k, _fa, _en, _g in (("wall_glass", "رنگ کاغذدیواری، شیشه�
     for _d in (False, True):
         VARIANTS[(_k, _d)] = _wall(_k, _fa, _en, _g, _d)
 
-THEMES = {k: VARIANTS[(k, False)] for k in ("yaqut", "firouzeh", "minimal", "wall_glass", "wall_solid")}   # Settings list
-DEFAULT_THEME = "yaqut"
+THEMES = {k: VARIANTS[(k, False)] for k in ("firouzeh", "yaqut", "minimal", "wall_glass", "wall_solid")}   # Settings list
+DEFAULT_THEME = "firouzeh"         # (Yaqut until 1.6.1; Altaf 2026-12-24)
 WALL_KEYS = ("wall_glass", "wall_solid")       # these take their colours from the wallpaper
 
 
 def migrate(key) -> str:
-    """Theme key in use now for any key from an older settings file (every removed theme becomes Yaqut)."""
+    """Theme key in use now for any key from an older settings file (every removed theme becomes the default)."""
     key = str(key or "")
     if key in THEMES:
         return key
-    return "yaqut"
+    return DEFAULT_THEME
 
 
 # ------------------------------------------------------------------ automatic light / dark (sunrise / sunset)
