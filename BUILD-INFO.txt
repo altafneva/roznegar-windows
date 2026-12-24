@@ -1,0 +1,3 @@
+Mawaqit 1.6.3 for Windows
+Built from claude/project-thread-7bz5hl at e38f5a289aaad2fd6d2390a9b507234581793016
+Run: https://github.com/altafneva/roznegar-windows/actions/runs/51640621988
