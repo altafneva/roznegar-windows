@@ -1,16 +1,17 @@
 """Wires the widget, dialogs, tray icon, reminders, hotkey, sync and autostart together."""
 from __future__ import annotations
 
+import os
 import sys
 from datetime import date, datetime
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPixmap
-from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QMessageBox, QSystemTrayIcon
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
-from . import calview, i18n, style, themes, winapi
-from .dialogs import NoteDialog, NotesManager, SettingsDialog, not_interested
+from . import calview, i18n, look, style, themes, winapi
+from .dialogs import AboutDialog, NoteDialog, NotesManager, SettingsDialog, not_interested
 from .hotkey import GlobalHotkey
 from .i18n import tr
 from .notes import NoteStore
@@ -20,7 +21,7 @@ from .settings import SettingsStore
 from .review import ReviewDialog
 from .sysevents import SystemEvents
 from .tools import DateToolsDialog, YearViewDialog
-from .util import data_dir, resource_path
+from .util import data_dir
 from .widget import CalendarWidget
 
 from . import APP_NAME_EN, APP_NAME_FA, __version__
@@ -66,11 +67,14 @@ class Controller(QObject):
         self.store.backup()
         self.widget = CalendarWidget(self.ss, self.store)
         self._note_dlg = self._settings_dlg = self._manager_dlg = self._year_dlg = self._tools_dlg = None
-        self._review_dlg = self._export_dlg = None
+        self._review_dlg = self._export_dlg = self._about_dlg = None
         self._popups = []
         self._shown = set()
 
+        # the other windows stay above the calendar only while the calendar itself is kept above everything
+        look.set_on_top_source(lambda: not self.ss.data.always_on_bottom)
         w = self.widget
+        w.themePicked.connect(self.pick_theme)
         w.dayClicked.connect(self.open_note)
         w.settingsRequested.connect(self.open_settings)
         w.notesManagerRequested.connect(self.open_notes_manager)
@@ -81,6 +85,7 @@ class Controller(QObject):
         w.quitRequested.connect(self.quit)
         w.aboutRequested.connect(self.open_about)
         w.wallpaperColorChanged.connect(self._wallpaper_accent_changed)
+        w.lookChanged.connect(self._look_changed)
 
         self.tray = None
         self._tray_key = None
@@ -116,6 +121,9 @@ class Controller(QObject):
         self.phonesync = PhoneSync(self.ss, self.store, parent=self)
         self.phonesync.notesChanged.connect(self._phone_changed_notes)
         self.phonesync.apply()
+        from .pcsync import PcClient                     # 1.5: this PC can also sync with other PCs
+        self.pcsync = PcClient(self.ss, self.store, parent=self)
+        self.pcsync.notesChanged.connect(self._phone_changed_notes)
 
         w.show()
         QTimer.singleShot(1500, self.check_reminders)      # also shows reminders missed while the app was closed
@@ -124,6 +132,16 @@ class Controller(QObject):
         self._notice_timer.timeout.connect(self.check_hijri_notices)
         self._notice_timer.start(3_600_000)
         QTimer.singleShot(5000, self.check_hijri_notices)
+        if not getattr(self.ss.data, "setup15", True) and not os.environ.get("MAWAQIT_NO_FIRSTRUN"):
+            QTimer.singleShot(600, self.open_first_run)
+
+    def open_first_run(self):
+        """1.5: ask once for the place and the prayer-time method (Leva, Qom preselected)."""
+        from .firstrun import FirstRunDialog
+        dlg = FirstRunDialog(self.ss)
+        dlg.done_.connect(lambda: (self.widget.apply_settings(), self._settings_changed()))
+        self._first_dlg = dlg
+        self._show(dlg)
 
     # ---------------------------------------------------------------- data folder / sync
     def _notes_path(self) -> Path:
@@ -273,24 +291,27 @@ class Controller(QObject):
                   f"Official Islamic dates up to {upto}.\n\nData folder: {self.default_dir}")
 
     def open_about(self):
-        box = QMessageBox()
-        box.setWindowTitle(tr(f"دربارهٔ {APP_NAME_FA}", f"About {APP_NAME_EN}"))
-        box.setLayoutDirection(i18n.layout_dir())
-        box.setIconPixmap(QPixmap(str(resource_path("assets/icon.png"))).scaled(
-            96, 96, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
-        box.setText(self.about_text())
-        box.exec()
+        if self._about_dlg is not None:
+            self._show(self._about_dlg)
+            return
+        dlg = AboutDialog(self.about_text(), self.default_dir)
+        dlg.finished.connect(lambda *_: setattr(self, "_about_dlg", None))
+        self._about_dlg = dlg
+        self._show(dlg)
 
     def open_hijri_adjust(self):
         """Open Settings at the Islamic date adjustment."""
         self.open_settings()
         dlg = self._settings_dlg
         if dlg is not None and hasattr(dlg, "spin"):
+            dlg.show_page("calendar")
             dlg.scroll.ensureWidgetVisible(dlg.spin)
             dlg.spin.setFocus()
 
     # ---------------------------------------------------------------- dialogs
     def _show(self, dlg):
+        if dlg.isMinimized():
+            dlg.showNormal()
         dlg.show()
         dlg.raise_()
         dlg.activateWindow()
@@ -374,9 +395,28 @@ class Controller(QObject):
 
     def _wallpaper_accent_changed(self):
         """The wallpaper's colours were re-read (new wallpaper, wake from sleep): the accent may have changed."""
-        if themes.accent_follows(self.ss.data):
+        if themes.accent_follows(self.ss.data) or themes.follows_wall(self.ss.data.theme):
             style.apply(self.app, self.ss)
             self._update_tray()
+
+    def pick_theme(self, theme: str, mode: str):
+        """The theme or light / automatic / dark was chosen in the right-click menu ("" = leave as it is)."""
+        if theme:
+            self.ss.data.theme = theme
+        if mode:
+            self.ss.data.theme_mode = mode
+        self.ss.save()
+        self._settings_changed()
+        if self._settings_dlg is not None:
+            self._settings_dlg.sync_theme()
+
+    def _look_changed(self):
+        """Light <-> dark of the widget changed: the app's windows follow it (dialog look "same as the widget")."""
+        style.apply(self.app, self.ss)
+        self._update_tray()
+        dlg = getattr(self, "_settings_dlg", None)
+        if dlg is not None and hasattr(dlg, "sync_mode"):
+            dlg.sync_mode()
 
     def _settings_changed(self):
         lang_changed = self.ss.data.language != i18n.lang()
@@ -389,7 +429,7 @@ class Controller(QObject):
         if lang_changed:
             i18n.set_lang(self.ss.data.language)
             self.app.setLayoutDirection(i18n.layout_dir())
-            for name in ("_note_dlg", "_manager_dlg", "_year_dlg", "_tools_dlg", "_review_dlg", "_export_dlg"):
+            for name in ("_note_dlg", "_manager_dlg", "_year_dlg", "_tools_dlg", "_review_dlg", "_export_dlg", "_about_dlg"):
                 dlg = getattr(self, name)
                 if dlg is not None:
                     dlg.close()

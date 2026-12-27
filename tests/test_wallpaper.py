@@ -9,6 +9,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["ROZNEGAR_DATA"] = tempfile.mkdtemp()
+os.environ["MAWAQIT_NO_FIRSTRUN"] = "1"           # (the 1.5 first-run questions have their own test)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from PySide6.QtGui import QColor, QImage  # noqa: E402
@@ -41,7 +42,7 @@ def main():
     ctrl = Controller(app)
     w = ctrl.widget
     s = ctrl.ss.data
-    s.theme = "wall_glass"
+    s.theme, s.accent_follow = "minimal", True          # 1.5: only the accent can follow the wallpaper
     ctrl._settings_changed()
     w.grab()
     blue = themes._wall_rgb

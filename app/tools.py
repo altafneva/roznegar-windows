@@ -5,24 +5,17 @@ from datetime import date, timedelta
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
-from PySide6.QtWidgets import (QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QPushButton,
+from PySide6.QtWidgets import (QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel,
                                QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
-from . import calview, holidays, jalali
+from . import calview, holidays, jalali, look
 from .hijri import hijri_to_date
-from .themes import THEMES
-from .i18n import is_fa, layout_dir, tr
-from .util import fa, sat_index, week_col, week_head, weekday_full, weekday_short
+from .i18n import is_fa, tr
+from .look import Card, Header, RoundButton, button
+from .util import fa, sat_index, week_col, week_head, weekday_full
 
 # Year limits of the date boxes: the app's whole span, 1 AH (622 AD) .. 3600 AD, in each calendar.
 RANGES = {c: (calview.month_limits(c)[0][0], calview.month_limits(c)[1][0]) for c in calview.CALS}
-
-
-def _base(dlg: QDialog, title: str, w: int, h: int):
-    dlg.setWindowTitle(title)
-    dlg.setLayoutDirection(layout_dir())
-    dlg.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
-    dlg.resize(w, h)
 
 
 class DateInput(QWidget):
@@ -141,26 +134,30 @@ class DateToolsDialog(QDialog):
 
     def __init__(self, ss, tab: int = 0, parent=None):
         super().__init__(parent)
-        _base(self, tr("ابزار تاریخ", "Date tools"), 600, 380)
+        look.window(self, tr("ابزار تاریخ", "Date tools"), 640, 560)
         adj = ss.data.hijri_adjust
         cal = ss.data.primary_cal
-        lay = QVBoxLayout(self)
+        lay = look.page(self, Header(tr("ابزار تاریخ", "Date tools")))
         self.tabs = QTabWidget()
-        lay.addWidget(self.tabs)
+        lay.addWidget(self.tabs, 1)
 
         # converter
         w1 = QWidget()
         v1 = QVBoxLayout(w1)
-        v1.addWidget(QLabel(tr("یک تاریخ را در هر تقویمی وارد کنید؛ معادل آن در سه تقویم نشان داده می‌شود:", "Enter a date in any calendar; its equivalent in all three calendars is shown:")))
+        hint = QLabel(tr("یک تاریخ را در هر تقویمی وارد کنید؛ معادل آن در سه تقویم نشان داده می‌شود:", "Enter a date in any calendar; its equivalent in all three calendars is shown:"))
+        hint.setWordWrap(True)
+        v1.addWidget(hint)
         self.src = DateInput(date.today(), cal, adj)
         v1.addWidget(self.src)
         self.out1 = QLabel()
         self.out1.setStyleSheet("font-size: 16px;")
         self.out1.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        v1.addWidget(self.out1)
-        self.show_btn = QPushButton(tr("نمایش در تقویم", "Show on calendar"))
+        c1 = Card(tr("همین روز در سه تقویم", "The same day in the three calendars"))
+        QVBoxLayout(c1).addWidget(self.out1)
+        v1.addWidget(c1)
+        self.show_btn = button(tr("نمایش در تقویم", "Show on calendar"), "calendar", primary=True)
         self.show_btn.clicked.connect(self._show_on_calendar)
-        v1.addWidget(self.show_btn, 0, Qt.AlignmentFlag.AlignLeft if not is_fa() else Qt.AlignmentFlag.AlignRight)
+        v1.addWidget(self.show_btn, 0, Qt.AlignmentFlag.AlignLeading)
         v1.addStretch(1)
         self.src.changed.connect(self._convert)
         self.tabs.addTab(w1, tr("مبدل تاریخ", "Date converter"))
@@ -175,14 +172,16 @@ class DateToolsDialog(QDialog):
         self.out2 = QLabel()
         self.out2.setStyleSheet("font-size: 16px;")
         self.out2.setWordWrap(True)
-        f2.addRow(self.out2)
+        c2 = Card(tr("فاصله", "Difference"))
+        QVBoxLayout(c2).addWidget(self.out2)
+        f2.addRow(c2)
         self.a.changed.connect(self._between)
         self.b.changed.connect(self._between)
         self.tabs.addTab(w2, tr("فاصله‌ی دو تاریخ", "Days between"))
 
         row = QHBoxLayout()
         row.addStretch(1)
-        close = QPushButton(tr("بستن", "Close"))
+        close = button(tr("بستن", "Close"))
         close.clicked.connect(self.accept)
         row.addWidget(close)
         lay.addLayout(row)
@@ -233,8 +232,9 @@ class YearCanvas(QWidget):
         self.cal = ss.data.primary_cal
         self.year = calview.ymd(self.cal, date.today(), ss.data.hijri_adjust)[0]
         self._rects = []
+        self._hot = None
         self.setMouseTracking(True)
-        self.setMinimumSize(860, 640)
+        self.setMinimumSize(640, 470)
 
     @staticmethod
     def _colx(box, k, cw):
@@ -243,12 +243,13 @@ class YearCanvas(QWidget):
     def paintEvent(self, _e):
         s = self.ss.data
         from . import themes
-        th = themes.resolve(s.theme, getattr(s, "wall_theme_mode", "auto"), "dark_solid")
+        th = themes.current(s)
         adj = s.hijri_adjust
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        p.fillRect(self.rect(), QColor(*th.base))
-        text, sub = QColor(*th.text), QColor(*th.sub)
+        pl = look.pal()
+        p.fillRect(self.rect(), QColor(pl["bg"]))
+        text, sub = QColor(pl["text"]), QColor(pl["sub"])
         red = QColor(*th.holiday)
         accent = QColor(themes.effective_accent(s, th.dark))
         today = date.today()
@@ -263,9 +264,7 @@ class YearCanvas(QWidget):
             y = 15 + r * mh
             box = QRectF(x + 6, y + 4, mw - 12, mh - 8)
             self._rects.append((box, m))
-            p.setPen(QPen(QColor(*th.line), 1))
-            p.setBrush(QColor(*th.card))
-            p.drawRoundedRect(box, 12, 12)
+            look.paint_card(p, box, hover=self._hot == m)
             f = QFont("Vazirmatn")
             f.setPixelSize(17)
             f.setBold(True)
@@ -307,6 +306,17 @@ class YearCanvas(QWidget):
                     p.drawEllipse(QPointF(cell.center().x(), cell.bottom() - 3), 2.6, 2.6)
         p.end()
 
+    def mouseMoveEvent(self, e):
+        hot = next((m for box, m in self._rects if box.contains(e.position())), None)
+        if hot != self._hot:
+            self._hot = hot
+            self.setCursor(Qt.CursorShape.PointingHandCursor if hot else Qt.CursorShape.ArrowCursor)
+            self.update()
+
+    def leaveEvent(self, _e):
+        self._hot = None
+        self.update()
+
     def mousePressEvent(self, e):
         for box, m in self._rects:
             if box.contains(e.position()):
@@ -319,32 +329,23 @@ class YearViewDialog(QDialog):
 
     def __init__(self, ss, store, parent=None):
         super().__init__(parent)
-        _base(self, tr("نمای سالانه", "Year view"), 900, 720)
-        lay = QVBoxLayout(self)
-        top = QHBoxLayout()
-        self.prev = QPushButton("◀")
-        self.next = QPushButton("▶")
-        self.title = QLabel()
-        self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.title.setStyleSheet("font-size: 22px; font-weight: bold;")
-        top.addWidget(self.prev)
-        top.addWidget(self.title, 1)
-        top.addWidget(self.next)
-        lay.addLayout(top)
+        look.window(self, tr("نمای سالانه", "Year view"), 940, 780)
+        self.head = Header(tr("نمای سالانه", "Year view"))
+        self.prev = RoundButton("right" if is_fa() else "left", tr("سال قبل", "Previous year"))
+        self.next = RoundButton("left" if is_fa() else "right", tr("سال بعد", "Next year"))
+        self.head.lead.addWidget(self.prev)
+        self.head.tail.addWidget(self.next)
+        lay = look.page(self, self.head, (0, 0, 0, 0))
         self.canvas = YearCanvas(ss, store)
         lay.addWidget(self.canvas, 1)
-        if is_fa():                      # right-to-left: the right-hand button goes back
-            self.prev.clicked.connect(lambda: self._shift(-1))
-            self.next.clicked.connect(lambda: self._shift(1))
-        else:
-            self.prev.setText("◀")
-            self.prev.clicked.connect(lambda: self._shift(-1))
-            self.next.clicked.connect(lambda: self._shift(1))
+        self.prev.clicked.connect(lambda: self._shift(-1))
+        self.next.clicked.connect(lambda: self._shift(1))
         self.canvas.monthClicked.connect(self._chosen)
         self._retitle()
 
     def _retitle(self):
-        self.title.setText(calview.num(self.canvas.cal, self.canvas.year))
+        self.head.set_text(calview.num(self.canvas.cal, self.canvas.year), tr("برای باز کردن هر ماه روی آن بزنید",
+                                                                             "Click a month to open it"))
         self.canvas.update()
 
     def _shift(self, k):

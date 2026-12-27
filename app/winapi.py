@@ -105,6 +105,20 @@ def set_dark_titlebar(hwnd: int, dark: bool) -> None:
             pass
 
 
+def set_caption_colors(hwnd: int, caption: str, text: str, border: str) -> None:
+    """Title bar, title text and window edge in the theme's colours ('#RRGGBB'). Windows 11; Windows 10 ignores it."""
+    if not IS_WIN:
+        return
+    import ctypes
+    for attr, col in ((35, caption), (36, text), (34, border)):    # DWMWA_CAPTION_COLOR, _TEXT_COLOR, _BORDER_COLOR
+        h = col.lstrip("#")
+        val = ctypes.c_uint32(int(h[4:6] + h[2:4] + h[0:2], 16))   # COLORREF = 0x00BBGGRR
+        try:
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), attr, ctypes.byref(val), ctypes.sizeof(val))
+        except Exception:  # noqa: BLE001
+            pass
+
+
 _U32 = None
 
 

@@ -7,6 +7,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["ROZNEGAR_DATA"] = tempfile.mkdtemp()
+os.environ["MAWAQIT_NO_FIRSTRUN"] = "1"           # (the 1.5 first-run questions have their own test)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from PySide6.QtCore import QRect  # noqa: E402
@@ -35,7 +36,7 @@ def hls(hexcol):
 
 
 class S:                                   # a stand-in for the settings
-    theme, wall_theme_mode, accent, accent_follow = "wall_glass", "auto", "#F5B700", None
+    theme, theme_mode, accent, accent_follow = "minimal", "light", "#F5B700", None
 
 
 def main(outdir=None):
@@ -54,19 +55,19 @@ def main(outdir=None):
     _, acc = themes.palette(image("#20304C", ("#2A3C5E", (0, 0, 200, 300))))   # a second colour too close to the background
     assert acc and abs(acc[0] - hls("#20304C")[0]) < 0.04
 
-    # --- the switch: own setting, on by default for the wallpaper themes only
+    # --- the switch: own setting, off by default (1.5: no wallpaper-colour themes any more)
     s = S()
     themes.set_wallpaper_color((30, 44, 70), (0.07, 0.8))
-    assert themes.accent_follows(s)
-    s.theme = "dark_glass"
     assert not themes.accent_follows(s) and themes.effective_accent(s) == "#F5B700"
     s.accent_follow = True                                                    # works with any theme
     assert themes.accent_follows(s) and themes.effective_accent(s) != "#F5B700"
     d, l_ = hls(themes.effective_accent(s, True)), hls(themes.effective_accent(s, False))
     assert l_[1] < d[1]                                                       # lighter on dark, deeper on light
     s.accent_follow = False
-    s.theme = "wall_glass"
     assert themes.effective_accent(s) == "#F5B700"
+    s.accent = ""                                                             # no own colour: the theme's accent
+    assert themes.effective_accent(s) == "#%02X%02X%02X" % themes.resolve("minimal", "light").accent[:3]
+    s.accent = "#F5B700"
     themes.set_wallpaper_color(None, None)                                    # no wallpaper colour: the chosen accent
     s.accent_follow = None
     assert themes.effective_accent(s) == "#F5B700"
@@ -77,7 +78,7 @@ def main(outdir=None):
     os.environ["ROZNEGAR_WALLPAPER"] = str(wall)
     ctrl = Controller(app)
     w, ss = ctrl.widget, ctrl.ss.data
-    ss.theme = "wall_glass"
+    ss.theme, ss.theme_mode, ss.accent_follow = "minimal", "dark", True
     ctrl._settings_changed()
     w.grab()
     app.processEvents()
@@ -91,15 +92,16 @@ def main(outdir=None):
     assert dlg.cb_accent_wall.isChecked() and not dlg.b_accent.isEnabled()
     dlg.cb_accent_wall.setChecked(False)
     assert ss.accent_follow is False and dlg.b_accent.isEnabled()
-    assert w._accent().name().upper() == "#D6BA78"   # the default accent (gold of the logo)
+    own = "#%02X%02X%02X" % themes.resolve("minimal", "dark").accent[:3]
+    assert w._accent().name().upper() == own         # the theme's own accent
     dlg.cb_accent_wall.setChecked(True)
-    assert ss.accent_follow is True and w._accent().name().upper() != "#D6BA78"
+    assert ss.accent_follow is True and w._accent().name().upper() != own
     dlg.close()
     if outdir:
         out = Path(outdir)
         out.mkdir(parents=True, exist_ok=True)
         os.environ["ROZNEGAR_WALLPAPER"] = str(wall)
-        ss.accent_follow = None
+        ss.accent_follow = True
         ctrl._settings_changed()
         w._tile_pos = None
         w.grab().save(str(out / "accent_wall.png"))

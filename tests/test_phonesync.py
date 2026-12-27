@@ -239,6 +239,17 @@ class ServerEndToEnd(unittest.TestCase):
         self.assertEqual(settings["sync_phones"][0]["id"], ph.pid)
         self.assertGreater(settings["sync_phones"][0]["last"], 0)
 
+    def test_pairing_qr_text(self):
+        """The text of the pairing QR code reads back as the same values (PROTOCOL.md, "QR code")."""
+        from urllib.parse import parse_qs, urlsplit
+        from app.phonesync import pair_uri
+        u = urlsplit(pair_uri(["192.168.1.20", "10.0.0.5", "1", "2", "5"], 47331, "0831", "ab-12", "رایانه‌ی A&B + 1"))
+        self.assertEqual((u.scheme, u.netloc), ("mawaqit", "pair"))
+        q = {k: v[0] for k, v in parse_qs(u.query, strict_parsing=True).items()}
+        self.assertEqual(q, {"v": "1", "h": "192.168.1.20,10.0.0.5,1,2", "p": "47331", "c": "0831", "i": "ab-12",
+                             "n": "رایانه‌ی A&B + 1"})
+        self.assertNotIn("+", u.query)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

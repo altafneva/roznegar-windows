@@ -5,12 +5,12 @@ from datetime import date, timedelta
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import (QDialog, QGroupBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
-                               QPushButton, QVBoxLayout)
+from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QVBoxLayout
 
-from . import calview
+from . import calview, look
 from .dialogs import not_interested
-from .i18n import is_fa, layout_dir, tr
+from .i18n import is_fa, tr
+from .look import Card, Header, RoundButton, button
 from .util import fa, sat_index, weekday_full
 
 OVERDUE_DAYS = 30
@@ -52,54 +52,48 @@ class ReviewDialog(QDialog):
         self.store, self.ss = store, ss
         self.today = date.today()
         self.start = week_start(self.today)
-        self.setWindowTitle(tr("مرور هفتگی", "Weekly review"))
-        self.setLayoutDirection(layout_dir())
-        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
-        self.resize(640, 720)
-        lay = QVBoxLayout(self)
-
-        nav = QHBoxLayout()
-        self.b_prev = QPushButton("◀" if is_fa() else "◀")
-        self.b_next = QPushButton("▶")
-        self.title = QLabel()
-        self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.title.setStyleSheet("font-size: 18px; font-weight: bold;")
-        self.b_today = QPushButton(tr("این هفته", "This week"))
-        nav.addWidget(self.b_prev)
-        nav.addWidget(self.title, 1)
-        nav.addWidget(self.b_next)
-        nav.addWidget(self.b_today)
-        lay.addLayout(nav)
-        self.b_prev.clicked.connect(lambda: self._shift(-1 if is_fa() else -1))
+        look.window(self, tr("مرور هفتگی", "Weekly review"), 680, 780)
+        self.head = Header(tr("مرور هفتگی", "Weekly review"))
+        self.b_prev = RoundButton("right" if is_fa() else "left", tr("هفته‌ی قبل", "Previous week"))
+        self.b_next = RoundButton("left" if is_fa() else "right", tr("هفته‌ی بعد", "Next week"))
+        self.head.lead.addWidget(self.b_prev)
+        self.head.tail.addWidget(self.b_next)
+        lay = look.page(self, self.head)
+        self.b_prev.clicked.connect(lambda: self._shift(-1))
         self.b_next.clicked.connect(lambda: self._shift(1))
-        self.b_today.clicked.connect(self._this_week)
 
         self.summary = QLabel()
         self.summary.setStyleSheet("font-size: 15px;")
+        self.summary.setWordWrap(True)
         lay.addWidget(self.summary)
 
-        self.lists = {}
+        self.lists, self.boxes = {}, {}
         for key, fa_t, en_t in (("done", "انجام‌شده این هفته", "Finished this week"),
                                 ("todo", "هنوز باید انجام شود (این هفته)", "Still to do this week"),
                                 ("overdue", f"عقب‌افتاده (۳۰ روز گذشته)", f"Overdue (last {OVERDUE_DAYS} days)")):
-            box = QGroupBox(tr(fa_t, en_t))
+            box = Card(tr(fa_t, en_t))
             v = QVBoxLayout(box)
             lst = QListWidget()
             lst.itemChanged.connect(self._on_check)
             v.addWidget(lst)
             if key == "overdue":
                 row = QHBoxLayout()
-                b = QPushButton(tr("دیگر علاقه‌ای ندارم (همین مورد)", "Not interested (this one)"))
+                b = button(tr("دیگر علاقه‌ای ندارم (همین مورد)", "Not interested (this one)"), "archive")
                 b.clicked.connect(self._skip_selected)
                 row.addWidget(b)
                 row.addStretch(1)
                 v.addLayout(row)
-            lay.addWidget(box, 1)
+            lay.addWidget(box, 2 if key == "done" else 3)
             self.lists[key] = lst
+            self.boxes[key] = box
+        lay.addStretch(0)
 
         row = QHBoxLayout()
+        self.b_today = button(tr("این هفته", "This week"), "today")
+        self.b_today.clicked.connect(self._this_week)
+        row.addWidget(self.b_today)
         row.addStretch(1)
-        close = QPushButton(tr("بستن", "Close"))
+        close = button(tr("بستن", "Close"))
         close.clicked.connect(self.accept)
         row.addWidget(close)
         lay.addLayout(row)
@@ -130,18 +124,20 @@ class ReviewDialog(QDialog):
             y, m, dd = calview.ymd(cal, d, adj)
             return f"{calview.num(cal, dd)} {calview.month_name(cal, m)}"
 
-        self.title.setText(f"{fmt(self.start)} – {fmt(end)}")
+        self.head.set_text(tr("مرور هفتگی", "Weekly review"), f"{fmt(self.start)} – {fmt(end)}")
         data = week_review(self.store, self.start, adj, self.today)
         self._loading = True
         self._items = {}
         for key, lst in self.lists.items():
             lst.clear()
+            self.boxes[key].setVisible(bool(data[key]))      # (no empty frames)
             for n, d in data[key]:
                 it = QListWidgetItem(f"{self._label(d)}  —  {n.text.replace(chr(10), ' ')}")
                 it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 it.setCheckState(Qt.CheckState.Checked if key == "done" else Qt.CheckState.Unchecked)
                 if n.color:
-                    it.setForeground(QBrush(QColor(n.color).darker(120)))
+                    c = QColor(n.color)
+                    it.setForeground(QBrush(c.lighter(125) if look.theme().dark else c.darker(120)))
                 self._items[id(it)] = (n, d)
                 lst.addItem(it)
         self._loading = False

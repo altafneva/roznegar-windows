@@ -1,0 +1,4162 @@
+[
+{
+"cal": "P",
+"rule": "simple",
+"month": 1,
+"day": 2,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "هجوم مأموران ستم‌شاهی پهلوی به مدرسهٔ فیضیهٔ قم (۱۳۴۲ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 1,
+"day": 2,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "آغاز عملیات فتح‌المبین (۱۳۶۱ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 1,
+"day": 6,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "زادروز زرتشت پیامبر"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 1,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز هنرهای نمایشی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 1,
+"day": 15,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز ذخایر ژنتیکی و زیستی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 1,
+"day": 18,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز سلامتی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 1,
+"day": 19,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت آیت‌اللّه سیدمحمدباقر صدر و خواهر ایشان بنت‌الهدی به دست حکومت بعث عراق (۱۳۵۹ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 1,
+"day": 20,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز ملی فناوری هسته‌ای"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 1,
+"day": 20,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت سید مرتضی آوینی (۱۳۷۲ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 1,
+"day": 20,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز هنر انقلاب اسلامی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 1,
+"day": 21,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت امیر سپهبد علی صیاد شیرازی (۱۳۷۸ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 1,
+"day": 21,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز افتتاح حساب شمارهٔ ۱۰۰ به فرمان حضرت امام خمینی (ره) و تأسیس بنیاد مسکن انقلاب اسلامی (۱۳۵۸ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 1,
+"day": 25,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت عطار نیشابوری"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 1,
+"day": 29,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز ارتش جمهوری اسلامی و نیروی زمینی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 1,
+"day": 31,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز گندم و نان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت سعدی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز نثر فارسی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز شهدای ورزشکار"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 2,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "تأسیس سپاه پاسداران انقلاب اسلامی (۱۳۵۸ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 2,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز اعلام انقلاب فرهنگی (۱۳۵۹ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 2,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز زمین پاک"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 3,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت شیخ بهایی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 3,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز معماری"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 3,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز شهادت امیر سپهبد قرنی (۱۳۵۸ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شکست حملهٔ نظامی آمریکا به ایران در طبس (۱۳۵۹ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز ایمنی حمل و نقل"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 9,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز شوراها"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز ملی خلیج فارس"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "آغاز عملیات بیت‌المقدس (۱۳۶۱ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 12,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت استاد مرتضی مطهری (۱۳۵۸ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 12,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز معلم"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 15,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت شیخ صدوق"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 18,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بیماری‌های خاص و صعب‌العلاج"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 19,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت شیخ کلینی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 19,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز اسناد ملی و میراث مکتوب"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 20,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز گل محمدی و گلاب"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 24,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "لغو امتیاز تنباکو به فتوای آیت‌الله میرزا حسن شیرازی (۱۲۷۰ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 25,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز پاسداشت زبان فارسی و بزرگداشت حکیم ابوالقاسم فردوسی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 27,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز ارتباطات و روابط عمومی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 28,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت حکیم عمر خیام"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 30,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز ملی جمعیت"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 30,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز شهدای خدمت"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 31,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز اهدای عضو، اهدای زندگی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بهره‌وری و بهینه‌سازی مصرف"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت ملاصدرا (صدرالمتألهین)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 3,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "فتح خرمشهر در عملیات بیت‌المقدس (۱۳۶۱ ه‍.ش) و روز مقاومت، ایثار و پیروزی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 4,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز مقاومت و پایداری"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 4,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز دزفول"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز نسیم مهر (روز حمایت از خانواده زندانیان)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "افتتاح اولین دورهٔ مجلس شورای اسلامی (۱۳۵۹ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 14,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "انتخاب حضرت آیت‌الله امام خامنه‌ای به رهبری (۱۳۶۸ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 15,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "زندانی‌شدن حضرت امام خمینی (ره) به دست مأموران ستم شاهی پهلوی (۱۳۴۲ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 20,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صنایع دستی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 20,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز ملی فرش"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 20,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت آیت‌الله سعیدی به دست مأموران ستم‌شاهی پهلوی (۱۳۴۹ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 23,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز شهدای اقتدار و اتحاد ملی ایران"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 26,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت سربازان دلیر اسلام: بخارایی، امانی، صفار هرندی و نیک‌نژاد (۱۳۴۴ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 27,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهاد کشاورزی (تشکیل جهاد سازندگی به فرمان حضرت امام خمینی (ره)) (۱۳۵۸ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 29,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "درگذشت دکتر علی شریعتی (۱۳۵۶ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 30,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت زائران حرم رضوی (ع) به دست ایادی آمریکا (عاشورای ۱۳۷۳ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 31,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت دکتر مصطفی چمران (۱۳۶۰ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 31,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بسیج استادان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز صدور فرمان حضرت امام خمینی (ره) مبنی بر تأسیس سازمان تبلیغات اسلامی (۱۳۶۰ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز تبلیغ و اطلاع‌رسانی دینی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز اصناف"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت مظلومانهٔ آیت‌الله دکتر بهشتی و ۷۲ تن از یاران حضرت امام خمینی (ره) با انفجار بمب به دست منافقان در دفتر مرکزی حزب جمهوری اسلامی (۱۳۶۰ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز قوهٔ قضائیه"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "بمباران شیمیایی شهر سردشت (۱۳۶۶ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز مبارزه با سلاح‌های شیمیایی و میکروبی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صنعت و معدن"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز دیپلماسی فرهنگی و تعامل با جهان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز آزادسازی شهر مهران"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت صائب تبریزی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "یاد روز ورود حضرت امام رضا (ع) به نیشابور و نقل حدیث سلسلةالذهب"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 11,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت چهارمین شهید محراب، آیت‌الله صدوقی به دست منافقان (۱۳۶۱ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 12,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "حملهٔ ددمنشانهٔ ناوگان آمریکای جنایتکار به هواپیمای مسافربری جمهوری اسلامی ایران (۱۳۶۷ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 12,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز افشای حقوق بشر آمریکایی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 12,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت علامه امینی (۱۳۴۹ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 14,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز قلم"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 14,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز شهرداری و دهیاری"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 16,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز مالیات"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 18,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز ادبیات کودکان و نوجوانان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 18,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "کشف توطئهٔ آمریکایی در پایگاه هوایی شهید نوژه (کودتای نافرجام نقاب) (۱۳۵۹ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 21,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز عفاف و حجاب"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 21,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "حمله به مسجد گوهرشاد و کشتار مردم به دست رضاخان (۱۳۱۴ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 22,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت خوارزمی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 22,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز فناوری اطلاعات"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 23,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "گشایش نخستین مجلس خبرگان رهبری (۱۳۶۲ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 25,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بهزیستی و تأمین اجتماعی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 26,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز تأسیس نهاد شورای نگهبان (۱۳۵۹ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 27,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "اعلام پذیرش قطعنامهٔ ۵۹۸ شورای امنیت از سوی ایران (۱۳۶۷ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 30,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت آیت‌الله سید ابوالقاسم کاشانی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 4,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت شیخ صفی‌الدین اردبیلی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز عملیات افتخار‌آفرین مرصاد (۱۳۶۷ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز اقامهٔ اولین نماز جمعه با حکم حضرت امام خمینی (ره) در سال ۱۳۵۸"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 6,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز کارآفرینی و آموزش‌های فنی‌و‌حرفه‌ای"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز شعر و ادبیات آیینی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت محتشم کاشانی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت شیخ شهاب‌الدین سهروردی (شیخ اشراق)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز زنجان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 9,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز اهدای خون"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 11,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت آیت‌الله شیخ فضل‌الله نوری (۱۲۸۸ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 14,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "صدور فرمان مشروطیت (۱۲۸۵ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 14,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز حقوق بشر اسلامی و کرامت انسانی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 15,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز شهادت امیر سرلشکر خلبان عباس بابایی (۱۳۶۶ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 16,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "تشکیل جهاد دانشگاهی (۱۳۵۹ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 17,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز شهادت محمود صارمی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 17,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز خبرنگار"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 18,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت شهدای مدافع حرم"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 21,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز حمایت از صنایع کوچک"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 22,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز تشکل‌ها و مشارکت‌های اجتماعی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 23,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز مقاومت اسلامی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 26,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "آغاز بازگشت آزادگان به میهن اسلامی (۱۳۶۹ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 28,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "کودتای آمریکا برای بازگرداندن شاه (۱۳۳۲ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 28,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "گشایش مجلس خبرگان برای بررسی نهایی قانون اساسی جمهوری اسلامی ایران (۱۳۵۸ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 30,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت علامهٔ مجلسی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 31,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صنعت دفاعی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 5,
+"day": 31,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز عسل"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت ابوعلی سینا"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز پزشک"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز همدان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 2,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "آغاز هفتهٔ دولت"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 2,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت سید علی اندرزگو (در روز ۱۹ ماه مبارک رمضان) (۱۳۵۷ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 3,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "اِشغال ایران توسط متفقین و فرار رضاخان (۱۳۲۰ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 4,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز کارمند"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت محمدبن زکریای رازی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز داروسازی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز کُشتی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "انفجار دفتر نخست‌وزیری به دست منافقان و شهادت مظلومانهٔ شهیدان رجایی و باهنر (۱۳۶۰ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز مبارزه با تروریسم"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز تصویب قانون عملیات بانکی بدون ربا (۱۳۶۲ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بانکداری اسلامی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز تشکیل قرارگاه پدافند هوایی حضرت خاتم‌الانبیا (ص) (۱۳۷۱ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 11,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صنعت چاپ"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 12,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت رئیسعلی دلواری (۱۲۹۴ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 12,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز مبارزه با استعمار انگلیس"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 12,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بهوَرز"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز تعاون"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت ابوریحان بیرونی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز علوم پایه"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز مردم‌شناسی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز زلزله فردوس در سال ۱۳۴۷"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز حرکت‌های جهادی و امداد مردمی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 14,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت آیت‌الله قدوسی و سرتیپ وحید دستجردی (۱۳۶۰ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 17,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "قیام ۱۷ شهریور و کشتار جمعی از مردم به دست مأموران ستم‌شاهی پهلوی (۱۳۵۷ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 19,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "وفات آیت‌الله سیدمحمود طالقانی اولین امام جمعهٔ تهران (۱۳۵۸ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 20,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت دومین شهید محراب، آیت‌الله مدنی به دست منافقان (۱۳۶۰ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 21,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز سینما"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 25,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز خرما"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 27,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز شعر و ادب فارسی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 27,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت استاد سید محمدحسین شهریار"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 31,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "آغاز جنگ تحمیلی (۱۳۵۹ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 31,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "آغاز هفتهٔ دفاع مقدس"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز پرچم"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 2,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت شهدای منا"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 4,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز سرباز"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شکست حصر آبادان در عملیات ثامن‌الائمه (ع) (۱۳۶۰ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز گردشگری"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت سرداران اسلام: فلاحی، فکوری، نامجو، کلاهدوز و جهان‌آرا (۱۳۶۰ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت فرماندهان شهید دفاع مقدس"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز آتش‌نشانی و ایمنی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت شمس"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت مولوی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز نخبگان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "هجرت حضرت امام خمینی (ره) از عراق به پاریس (۱۳۵۷ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز نیروی انتظامی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 14,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز دامپزشکی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 15,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز روستا و عشایر"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 15,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی حماسهٔ فلسطین"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 15,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "طوفان الاقصی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 20,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت حافظ"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 23,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت پنجمین شهید محراب، آیت‌الله اشرفی اصفهانی به دست منافقان (۱۳۶۱ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 24,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز ملی پارالمپیک"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 24,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز پیوند اولیا و مربیان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 24,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز واقعهٔ به آتش کشیدن مسجد جامع شهر کرمان به دست دژخیمان حکومت پهلوی (۱۳۵۷ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 25,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز نسل‌کشی کودکان و زنان فلسطینی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 26,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز تربیت‌بدنی و ورزش"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 29,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صادرات"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت مظلومانهٔ آیت‌الله حاج سید مصطفی خمینی (۱۳۵۶ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز آمار و برنامه‌ریزی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت ابوالفضل بیهقی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 4,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "اعتراض و افشاگری حضرت امام خمینی (ره) علیه پذیرش کاپیتولاسیون (۱۳۴۳ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز زعفران"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز انار"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت محمدحسین فهمیده (بسیجی ۱۳ ساله) (۱۳۵۹ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز نوجوان و بسیج دانش‌آموزی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز پدافند غیرعامل"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت اولین شهید محراب، آیت‌الله قاضی طباطبایی به دست منافقان (۱۳۵۸ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "تسخیر لانهٔ جاسوسی آمریکا به دست دانشجویان پیرو خط حضرت امام (۱۳۵۸ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز ملی مبارزه با استکبار جهانی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز دانش‌آموز"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "تبعید حضرت امام خمینی (ره) از ایران به ترکیه (۱۳۴۳ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 14,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز فرهنگ عمومی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 14,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز مازندران"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 18,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز کیفیت"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 21,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز هوافضا"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 24,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز کتاب، کتاب‌خوانی و کتابدار"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 24,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت آیت‌الله علامه سید محمّدحسین طباطبایی (۱۳۶۰ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 25,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز اصفهان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 26,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز آزادسازی سوسنگرد"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 30,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز قهرمان ملی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 30,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت ابونصر فارابی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 30,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز حکمت و فلسفه"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 4,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز زیتون"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "تشکیل بسیج مستضعفان به فرمان حضرت امام خمینی (ره) (۱۳۵۸ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بسیج مستضعفان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز قیام مردم گرگان (۱۳۵۷ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز نیروی دریایی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز نوآوری و فناوری ایران‌ساخت"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 9,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت شیخ مفید"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 9,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جزایر سه‌گانهٔ خلیج فارس (بوموسی، تنب بزرگ و تنب کوچک)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت آیت‌الله سید حسن مدرس (۱۳۱۶ ه‍.ش) و روز مجلس"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 11,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت میرزا کوچک‌خان جنگلی (۱۳۰۰ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 12,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "تصویب قانون اساسی جمهوری اسلامی ایران (۱۳۵۸ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 12,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز قانون اساسی جمهوری اسلامی ایران"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بیمه"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 16,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز دانشجو"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 18,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "معرفی عراق به عنوان مسئول و آغازگر جنگ از سوی سازمان ملل (۱۳۷۰ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 19,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "تشکیل شورای عالی انقلاب فرهنگی به فرمان حضرت امام خمینی (ره) (۱۳۶۳ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 20,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت سومین شهید محراب، آیت‌الله دستغیب به دست منافقان (۱۳۶۰ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 25,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز پژوهش"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 26,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز حمل‌و‌نقل و رانندگان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 27,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت آیت‌الله دکتر محمد مفتح (۱۳۵۸ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 27,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز وحدت حوزه و دانشگاه"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 27,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهان عاری از خشونت و افراطی‌گری"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 29,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز تجلیل از شهید تندگویان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 30,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شب یلدا (چله)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 30,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ترویج فرهنگ میهمانی و پیوند با خویشان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 3,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز ثبت احوال"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 4,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت رودکی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز ایمنی در برابر زلزله و کاهش اثرات بلایای طبیعی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز تشکیل نهضت سوادآموزی به فرمان حضرت امام خمینی (ره) (۱۳۵۸ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت آیت‌الله حسین غفاری به دست مأموران ستم‌شاهی پهلوی (۱۳۵۳ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صنعت پتروشیمی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 9,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بصیرت و میثاق امت با ولایت"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 12,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت علامه مصباح یزدی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 12,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز علوم انسانی اسلامی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی مقاومت"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت الگوی اخلاص و عمل سردار سپهبد قاسم سلیمانی به دست استکبار جهانی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ابلاغ پیام تاریخی حضرت امام خمینی (ره) به گورباچف رهبر شوروی سابق (۱۳۶۷ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 16,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت سیدحسین علم‌الهدی و همرزمان وی در هویزه"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 16,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز شهدای دانشجو"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 17,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "اجرای طرح استعماری حذف حجاب (کشف حجاب) به دست رضاخان (۱۳۱۴ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 17,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت خواجوی کرمانی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 17,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز کرمان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 19,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "قیام خونین مردم قم (۱۳۵۶ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 20,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت میرزا تقی‌خان امیرکبیر (۱۲۳۰ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 22,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "تشکیل شورای انقلاب به فرمان حضرت امام خمینی (ره) (۱۳۵۷ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 25,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز تاریخ‌نگاری انقلاب اسلامی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 26,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "فرار شاه معدوم (۱۳۵۷ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 27,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت نواب صفوی، طهماسبی، برادران واحدی و ذوالقدر از فدائیان اسلام (۱۳۳۴ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 11,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت خاقانی شروانی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 11,
+"day": 6,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز حماسهٔ مردم آمل"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 11,
+"day": 6,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت صفی‌الدین اُرمَوی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 11,
+"day": 6,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز آواها و نواهای ایرانی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 11,
+"day": 12,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز بازگشت حضرت امام خمینی (ره) به ایران و آغاز دههٔ مبارک فجر انقلاب اسلامی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 11,
+"day": 14,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز فناوری فضایی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 11,
+"day": 19,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز نیروی هوایی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 11,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز چهارمحال و بختیاری"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 11,
+"day": 21,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شکسته‌شدن حکومت‌نظامی به فرمان حضرت امام خمینی (ره) (۱۳۵۷ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 11,
+"day": 25,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "صدور حکم تاریخی حضرت امام خمینی (ره) مبنی بر ارتداد سلمان‌رشدی نویسندهٔ خائن کتاب آیات شیطانی (۱۳۶۷ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 11,
+"day": 29,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "قیام مردم تبریز به مناسبت چهلمین روز شهادت شهدای قم (۱۳۵۶ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 11,
+"day": 29,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز اقتصاد مقاومتی و کارآفرینی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 3,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "کودتای انگلیسی رضاخان (۱۲۹۹ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت خواجه نصیرالدین طوسی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز مهندسی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز امور تربیتی و تربیت اسلامی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت حکیم حاج ملاهادی سبزواری"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز حمایت از بیماران نادر"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 9,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز حمایت از حقوق مصرف‌کنندگان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 14,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز احسان و نیکوکاری"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 14,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز ترویج فرهنگ قرض‌الحسنه"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 15,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز درختکاری"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 15,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز آموزش همگانی حفظ محیط زیست"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 18,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت سید جمال‌الدین اسدآبادی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 18,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز تأسیس کانون‌های فرهنگی و هنری مساجد کشور"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 18,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بوشهر"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 20,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز راهیان نور"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 21,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت نظامی گنجوی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 22,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز صدور فرمان حضرت امام خمینی (ره)، مبنی بر تأسیس بنیاد شهید انقلاب اسلامی (۱۳۵۸ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 22,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت شهدا"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 25,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت پروین اعتصامی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 25,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "بمباران شیمیایی حلبچه به دست ارتش بعث عراق (۱۳۶۶ ه‍.ش)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 1,
+"day": 30,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز آزمایشگاهیان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 9,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز روان‌شناس و مشاور"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 15,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صنعت بتن آماده"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 15,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صنعت تهویه مطبوع"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 22,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز مشاغل خانگی و تولید خانواده‌محور"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 2,
+"day": 31,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بوم‌گردی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز نقشه‌برداری"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز مشاور املاک"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 3,
+"day": 30,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صنعت موتورسیکلت"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صنعت ابزارآلات"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 6,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز عینک‌سازی و بینایی‌سنجی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 12,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز حمایت از تولید ملی و مبارزه با قاچاق کالا"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 12,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز خیاط، صنعت نساجی و پوشاک"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 18,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صنعت قیر و آسفالت"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 4,
+"day": 30,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز خلبان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 25,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز کفاش، صنعت کفش و چرم"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 6,
+"day": 26,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز فوریت‌های پزشکی (اورژانس)"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 7,
+"day": 24,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صنعت آسانسور و پله‌برقی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صنعت ساختمان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز محیط‌بان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 8,
+"day": 25,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صنعت نوشت‌افزار"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صنعت سرب و روی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 15,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز حسابدار"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 18,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز سد و نیروگاه برق‌آبی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 9,
+"day": 22,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صنعت مس"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز آرایشگر"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 6,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز دفاتر اسناد رسمی"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صنعت سیمان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 20,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز قناد، صنعت شیرینی و شکلات"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 10,
+"day": 29,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز معاینه فنی خودرو"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 11,
+"day": 11,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز ویراستار"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بازاریاب و مدیر فروش"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 16,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز کارشناس و متخصص تغذیه"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 21,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز خادمان آرامستان"
+},
+{
+"cal": "P",
+"rule": "simple",
+"month": 12,
+"day": 23,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صنعت طلا، جواهر، نقره و گوهرسنگ‌ها"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 1,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "آغاز سال هجری قمری"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 1,
+"day": 2,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز امر به معروف و نهی از منکر"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 1,
+"day": 11,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز تجلیل از اسرا و مفقودان"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 1,
+"day": 12,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت حضرت امام زین‌العابدین (ع) (۹۵ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 1,
+"day": 25,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت حضرت امام زین‌العابدین (ع) (۹۵ ه‍.ق) به روایتی"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 1,
+"day": 25,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "یاد روز قیام مردم سیستان به خون‌خواهی شهدای کربلا (سال ۶۲ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 2,
+"day": 3,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ولادت حضرت امام محمد باقر (ع) (۵۷ ﻫ.ق) به روایتی"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 2,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت حضرت امام حسن مجتبی (ع) (۵۰ ه‍.ق) به روایتی"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 2,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت سلمان فارسی"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 3,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "هجرت رسول اکرم (ص) از مکه به مدینه"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 3,
+"day": 12,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ولادت حضرت رسول اکرم (ص) به روایت اهل سنت (۵۳ سال قبل از هجرت)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 3,
+"day": 12,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "آغاز هفتهٔ وحدت"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 3,
+"day": 14,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز سیستان و بلوچستان"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 3,
+"day": 16,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز وقف"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 4,
+"day": 4,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ولادت حضرت عبدالعظیم حسنی (ع)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 4,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ولادت حضرت امام حسن عسکری (ع) (۲۳۲ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 4,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "وفات حضرت معصومه (س) (۲۰۱ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 5,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ولادت حضرت زینب (س) (۵ ه‍.ق) و روز پرستار"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 5,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت حضرت فاطمهٔ زهرا (س) (۱۱ ه‍.ق) به روایتی"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 6,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز وفات حضرت ام‌البنین (س)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 6,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز تکریم مادران و همسران شهدا"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 6,
+"day": 20,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ولادت حضرت فاطمهٔ زهرا (س) (سال هشتم قبل از هجرت) و روز زن"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 6,
+"day": 20,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "تولد حضرت امام خمینی (ره) رهبر کبیر انقلاب اسلامی (۱۳۲۰ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 7,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ولادت حضرت امام محمد باقر (ع) (۵۷ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 7,
+"day": 3,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت حضرت امام علی النقی الهادی (ع) (۲۵۴ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 7,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ولادت حضرت امام محمد تقی (ع) «جوادالائمه» (۱۹۵ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 7,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز پدر"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 7,
+"day": 13,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "آغاز ایام‌البیض (اعتکاف)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 7,
+"day": 15,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ارتحال حضرت زینب (س) (۶۲ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 7,
+"day": 15,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "تغییر قبلهٔ مسلمین از بیت‌المقدس به مکهٔ معظمه (۲ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 7,
+"day": 25,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت حضرت امام موسی کاظم (ع) (۱۸۳ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 8,
+"day": 3,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ولادت حضرت امام حسین (ع) (۴ ه‍.ق) و روز پاسدار"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 8,
+"day": 4,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ولادت حضرت ابوالفضل العباس (ع) (۲۶ ه‍.ق) و روز جانباز"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 8,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ولادت حضرت امام زین‌العابدین (ع) (۳۸ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 8,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز صحیفهٔ سجادیه"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 8,
+"day": 11,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ولادت حضرت علی اکبر (ع) (۳۳ ه‍.ق) و روز جوان"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 8,
+"day": 15,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز سربازان گمنام حضرت امام زمان (عج)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 9,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "وفات حضرت خدیجه (س) (۳ سال قبل از هجرت)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 9,
+"day": 15,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ولادت حضرت امام حسن مجتبی (ع) (۳ ه‍.ق) و روز اکرام و تکریم خیرین"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 9,
+"day": 18,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شب قدر"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 9,
+"day": 19,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ضربت خوردن حضرت امام علی (ع) (۴۰ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 9,
+"day": 19,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز نهج‌البلاغه"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 9,
+"day": 20,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شب قدر"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 9,
+"day": 22,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شب قدر"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 10,
+"day": 17,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز فرهنگ پهلوانی و ورزش زورخانه‌ای"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 10,
+"day": 21,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "فتح اندلس به دست مسلمانان (۹۲ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 11,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ولادت حضرت معصومه (س) (۱۷۳ ه‍.ق) و روز دختران"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 11,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "آغاز دههٔ کرامت"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 11,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز تجلیل از امامزادگان و بقاع متبرکه"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 11,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت حضرت صالح بن موسی کاظم (ع)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 11,
+"day": 6,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز بزرگداشت حضرت احمدبن‌موسی شاهچراغ (ع)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 11,
+"day": 11,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ولادت حضرت امام رضا (ع) (۱۴۸ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 12,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "سالروز ازدواج حضرت امام علی (ع) و حضرت فاطمه (س) (۲ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 12,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز ازدواج"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 12,
+"day": 6,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت مظلومانهٔ زائران خانهٔ خدا به دست مأموران آل سعود (۱۳۶۶ ه‍.ش برابر با ۶ ذی‌الحجه ۱۴۰۷ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 12,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت حضرت امام محمد باقر (ع) (۱۱۴ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 12,
+"day": 9,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز عرفه (روز نیایش)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 12,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "آغاز دههٔ امامت و ولایت"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 12,
+"day": 15,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ولادت حضرت امام علی النقی الهادی (ع) (۲۱۲ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 12,
+"day": 20,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ولادت حضرت امام موسی کاظم (ع) (۱۲۸ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 12,
+"day": 24,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز مباهلهٔ پیامبر اسلام (ص) (۱۰ ه‍.ق)"
+},
+{
+"cal": "H",
+"rule": "simple",
+"month": 12,
+"day": 25,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز خانواده و تکریم بازنشستگان"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 1,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "آغاز سال میلادی"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 1,
+"day": 26,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی گمرک"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 3,
+"day": 22,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی آب"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 3,
+"day": 23,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی هواشناسی"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 4,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی کودک فلسطینی"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 5,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی کار و کارگر"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 5,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی ماما"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 5,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی صلیب سرخ و هلال احمر"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 5,
+"day": 18,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی موزه و میراث فرهنگی"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 5,
+"day": 31,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی بدون دخانیات"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 6,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی والدین"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 6,
+"day": 5,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی محیط زیست"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 6,
+"day": 17,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی بیابان‌زدایی"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 6,
+"day": 26,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی مبارزه با مواد مخدر"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 8,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی شیر مادر"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 8,
+"day": 6,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "انفجار بمب اتمی آمریکا در هیروشیما با بیش از ۱۶۰هزار کشته و مجروح (۱۹۴۵ میلادی)"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 8,
+"day": 21,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی مسجد"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 9,
+"day": 27,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی جهانگردی"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 9,
+"day": 30,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی دریانوردی"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 9,
+"day": 30,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی ناشنوایان"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 10,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی سالمندان"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 10,
+"day": 8,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی کودک"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 10,
+"day": 9,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی پست"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 10,
+"day": 14,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی استاندارد"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 10,
+"day": 15,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی نابینایان (عصای سفید)"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 10,
+"day": 16,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی غذا"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 11,
+"day": 10,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی علم در خدمت صلح و توسعه"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 12,
+"day": 1,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی مبارزه با ایدز"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 12,
+"day": 3,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی معلولان"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 12,
+"day": 7,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی هواپیمایی"
+},
+{
+"cal": "G",
+"rule": "simple",
+"month": 12,
+"day": 25,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "ولادت حضرت عیسی مسیح (ع)"
+},
+{
+"cal": "P",
+"rule": "nth weekday of month",
+"month": 7,
+"day": 0,
+"weekday": 6,
+"nth": 2,
+"offset": 0,
+"title": "آیین مذهبی قالیشویان اردهال (دومین جمعهٔ مهر)"
+},
+{
+"cal": "P",
+"rule": "nth weekday of month",
+"month": 7,
+"day": 0,
+"weekday": 6,
+"nth": 2,
+"offset": 0,
+"title": "بزرگداشت امامزاده علی بن محمدباقر (ع) (دومین جمعهٔ مهر)"
+},
+{
+"cal": "H",
+"rule": "end of month",
+"month": 11,
+"day": 0,
+"weekday": -1,
+"nth": 0,
+"offset": 0,
+"title": "شهادت حضرت امام محمد تقی (ع) (۲۲۰ ه‍.ق) (۳۰ ذی‌القعده یا انتهای ماه)"
+},
+{
+"cal": "H",
+"rule": "last weekday of month",
+"month": 9,
+"day": 0,
+"weekday": 6,
+"nth": 0,
+"offset": 0,
+"title": "روز جهانی قدس (آخرین جمعهٔ رمضان)"
+},
+{
+"cal": "P",
+"rule": "last weekday of month",
+"month": 12,
+"day": 0,
+"weekday": 4,
+"nth": 0,
+"offset": -1,
+"title": "روز تکریم همسایگان (شب آخرین چهارشنبهٔ سال)"
+}
+]
