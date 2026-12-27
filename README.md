@@ -85,7 +85,7 @@ Your notes and settings from the older "IranCalendarWidget" version are copied a
 - Click a day to show it in the top card (relative days and holiday included); double-click it to open the note dialog. Click the month title to return to today.
 - The widget comes back by itself after "Show desktop" (Win+D); it stays hidden only if you hide it with the hotkey.
 - Prayer times: choose the calculation method (Tehran University, Qom Leva, MWL, Karachi, ISNA, Umm al-Qura, Egypt) and a city from a list that now includes about 50 Indian cities and other places (type in the box to search). For any other place choose "Other place" and enter name, latitude, longitude and UTC offset.
-- Settings: choose which of the other two calendars' small dates are shown (hide both to use a single calendar). Prayer strip can also show Asr and Isha (off by default), with a Hanafi Asr option.
+- Settings: choose which of the other two calendars' small dates are shown (hide both to use a single calendar). Prayer strip can also show Asr and Isha (off by default). Asr always follows the Jafari rule.
 - Show desktop (Win+D): the widget window is now owned by the desktop window, which keeps it visible; a watchdog still restores it if Windows hides it.
 - Mouse wheel no longer changes dropdowns, spin boxes or sliders by accident; it scrolls the window (spin boxes and sliders react only after being clicked).
 

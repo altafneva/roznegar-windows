@@ -42,7 +42,6 @@ class Settings:
     prayer_isha: bool = False          # (before 1.5) also show Isha in the strip
     prayer_shown: list = field(default_factory=lambda: ["fajr", "sunrise", "dhuhr", "sunset", "maghrib", "midnight"])
     show_indian: bool = False          # Indian festivals and holidays (Diwali, Holi, ...): OFF by default (Altaf)
-    prayer_hanafi: bool = False        # Asr by the Hanafi rule (shadow = 2x)
     show_cal_solar: bool = True        # small dates of the other calendars (the main calendar is always shown)
     show_cal_gregorian: bool = False   # Altaf 2026-12-19: only the solar calendar by default
     show_cal_hijri: bool = False

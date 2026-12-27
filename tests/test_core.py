@@ -101,7 +101,7 @@ class RenameTests(unittest.TestCase):
     def test_version_and_names(self):
         import app
         from app import winapi
-        self.assertEqual(app.__version__, "1.6.3")
+        self.assertEqual(app.__version__, "1.6.4")
         self.assertEqual((app.APP_NAME_EN, app.APP_NAME_FA), ("Mawaqit", "مواقیت"))
         cmd = winapi.firewall_commands(47331, r"C:\\Apps\\Mawaqit\\Mawaqit.exe")
         self.assertIn('delete rule name="Roznegar phone sync"', cmd)
@@ -646,10 +646,16 @@ class PrayerMethodTests(unittest.TestCase):
         from app import prayer
         d = date(2026, 11, 8)
         t = prayer.times_for(d, 28.6139, 77.2090, 5.5, "mwl")
-        h = prayer.times_for(d, 28.6139, 77.2090, 5.5, "mwl", True)
         self.assertTrue(t["dhuhr"] < t["asr"] < t["sunset"] <= t["maghrib"] < t["isha"], t)
         self.assertTrue(15 <= t["asr"].hour <= 16, t["asr"])
-        self.assertGreater(h["asr"], t["asr"])                      # Hanafi Asr is later
+        # 1.6.4: only the Jafari Asr; a Hanafi switch saved by an older version is ignored
+        import tempfile
+        from app.settings import SettingsStore
+        f = Path(tempfile.mkdtemp()) / "s.json"
+        f.write_text(json.dumps({"prayer_hanafi": True, "prayer_city": 3}))
+        st = SettingsStore(f)
+        self.assertFalse(hasattr(st.data, "prayer_hanafi"))
+        self.assertEqual(st.data.prayer_city, 3)
         self.assertTrue(18 <= t["isha"].hour <= 19, t["isha"])
         mk = prayer.times_for(d, 21.3891, 39.8579, 3, "makkah")
         self.assertEqual(int((mk["isha"] - mk["sunset"]).total_seconds() // 60), 90)

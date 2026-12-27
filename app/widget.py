@@ -1312,10 +1312,10 @@ class CalendarWidget(QWidget):
 
     def _prayer_times(self):
         s = self.s
-        key = (self.today, s.prayer_city, s.prayer_method, s.prayer_lat, s.prayer_lng, s.prayer_tz, s.prayer_hanafi)
+        key = (self.today, s.prayer_city, s.prayer_method, s.prayer_lat, s.prayer_lng, s.prayer_tz)
         if getattr(self, "_pt_key", None) != key:
             _n, lat, lng, tz = self._prayer_loc()
-            self._pt_key, self._pt = key, prayer.times_for(self.today, lat, lng, tz, s.prayer_method, s.prayer_hanafi)
+            self._pt_key, self._pt = key, prayer.times_for(self.today, lat, lng, tz, s.prayer_method)
         return self._pt
 
     def _prayer_keys(self):

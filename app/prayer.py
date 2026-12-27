@@ -194,14 +194,13 @@ def _asr_time(jd, lat, t, factor):
     return _angle_time(jd, lat, -alt, t)
 
 
-def times_for(d: date, lat: float, lng: float, tz: float = IRAN_UTC_OFFSET, method: str = DEFAULT_METHOD,
-              hanafi: bool = False) -> dict:
+def times_for(d: date, lat: float, lng: float, tz: float = IRAN_UTC_OFFSET, method: str = DEFAULT_METHOD) -> dict:
     """The day's times plus "midnight" (Islamic midnight, as on the phone: half way from sunset to the next Fajr for
     the Tehran and Qom methods, else to the next sunrise)."""
-    t = _base_times(d, lat, lng, tz, method, hanafi)
+    t = _base_times(d, lat, lng, tz, method)
     if not t:
         return t
-    nxt = _base_times(d + timedelta(days=1), lat, lng, tz, method, hanafi)
+    nxt = _base_times(d + timedelta(days=1), lat, lng, tz, method)
     end = nxt.get("fajr" if method in ("tehran", "qom") else "sunrise")
     if end is not None:
         half = int((end - t["sunset"]).total_seconds() // 2)
@@ -209,10 +208,9 @@ def times_for(d: date, lat: float, lng: float, tz: float = IRAN_UTC_OFFSET, meth
     return t
 
 
-def _base_times(d: date, lat: float, lng: float, tz: float = IRAN_UTC_OFFSET, method: str = DEFAULT_METHOD,
-              hanafi: bool = False) -> dict:
+def _base_times(d: date, lat: float, lng: float, tz: float = IRAN_UTC_OFFSET, method: str = DEFAULT_METHOD) -> dict:
     """{'fajr','sunrise','dhuhr','asr','sunset','maghrib','isha': datetime} for local date d.
-    Asr: shadow = object length (Shafii / Jafari) or twice that (Hanafi)."""
+    Asr: the shadow has grown by the object's own length (the Jafari rule; the app has no other: Altaf 2026-12-27)."""
     m = METHODS.get(method) or METHODS[DEFAULT_METHOD]
     fajr_ang, mag_ang, isha_def = m[2], m[3], m[4]
     jd = _julian(d.year, d.month, d.day) - lng / (15 * 24.0)
@@ -223,7 +221,7 @@ def _base_times(d: date, lat: float, lng: float, tz: float = IRAN_UTC_OFFSET, me
             "fajr": _angle_time(jd, lat, fajr_ang, t["fajr"], True),
             "sunrise": _angle_time(jd, lat, 0.833, t["sunrise"], True),
             "dhuhr": _noon(jd, t["dhuhr"]),
-            "asr": _asr_time(jd, lat, t["asr"], 2 if hanafi else 1),
+            "asr": _asr_time(jd, lat, t["asr"], 1),
             "sunset": _angle_time(jd, lat, 0.833, t["sunset"]),
             "maghrib": _angle_time(jd, lat, mag_ang if mag_ang is not None else 0.833, t["maghrib"]),
         }

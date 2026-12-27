@@ -1155,11 +1155,6 @@ class SettingsDialog(QDialog):
             self.cb_shown[k] = cb
             grid.addWidget(cb, i // 2, i % 2)
         f1.addRow(tr("اوقات نمایش داده شده:", "Times shown:"), shown_box)
-        for attr, fa_t, en_t in (("prayer_hanafi", "عصر به روش حنفی (سایه دو برابر)", "Asr by the Hanafi rule (shadow = 2x)"),):
-            cb = Switch(tr(fa_t, en_t))
-            cb.setChecked(getattr(s, attr))
-            cb.toggled.connect(lambda v, a=attr: self._set(a, v))
-            f1.addRow(cb)
         self.city = QComboBox()
         for i in range(len(prayer.CITIES)):
             self.city.addItem(prayer.city_name(i), i)
