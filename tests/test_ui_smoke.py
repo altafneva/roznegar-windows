@@ -43,6 +43,27 @@ def main(outdir):
     w.go_today()
     app.processEvents()
 
+    # 0) the prayer times are those of the selected day (Altaf 2026-12-27), and today's again after "today"
+    from app import prayer
+    ctrl.ss.data.show_prayer = True
+    w.relayout()
+    _n, lat, lng, tz = w._prayer_loc()
+    at_today = dict(w._prayer_times())
+    assert at_today == prayer.times_for(w.today, lat, lng, tz, ctrl.ss.data.prayer_method)
+    for _i in range(2):
+        w.shift_month(1)
+    app.processEvents()
+    w.grab()
+    assert w._prayer_times() == at_today                   # only looking at another month changes nothing
+    tgt = max(dd for _r, dd in w._cells)
+    click(w, next(r for r, dd in w._cells if dd == tgt))
+    assert w.sel == tgt and (tgt - w.today).days > 45
+    assert w._prayer_times() == prayer.times_for(tgt, lat, lng, tz, ctrl.ss.data.prayer_method) != at_today
+    assert w._next_prayer() is None and len(w._prayer_head().split("  ·  ")) == 3, w._prayer_head()
+    w.grab().save(str(out / "prayer_other_day.png"))
+    w.go_today()
+    assert w._prayer_times() == at_today and len(w._prayer_head().split("  ·  ")) == 2
+
     # 1) clicking a day cell emits dayClicked, in every main calendar and in both languages
     for lang in ("fa", "en"):
         for cal in ("solar", "gregorian", "hijri"):

@@ -226,3 +226,4 @@ Optional later (to-do, not built yet): in Windows Settings, when a click on a se
 **1.6.2.** Firouzeh is the default theme. A saved `yaqut` (the old default) switches once to Firouzeh (flag `firouzeh162`); other choices, and Yaqut picked later, stay.
 **1.6.3 (Android 1.7.4).** Monthly notes: "Every Islamic month" in one click, and a "day of the month" choice (1..30 Islamic, 1..31 otherwise) that moves the note's date to the first such day from the chosen date on. The summary names the day ("The 29th of every month (Islamic)").
 **1.6.4.** The Hanafi Asr switch is gone (the app is for Shia users): Asr is always when the shadow has grown by the object's own length.
+**1.6.5 (Android 1.7.6).** The prayer times in the calendar are those of the selected day, not always today's. For another day the date stands in the heading and no time is marked as the next one.

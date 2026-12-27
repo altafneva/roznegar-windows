@@ -948,7 +948,7 @@ class CalendarWidget(QWidget):
 
     # ------------------------------------------------------------------ the calendar picture
     def _next_prayer(self):
-        if self._pray_rect is None or self.today != date.today():
+        if self._pray_rect is None or self.sel != date.today():        # another day's times: none of them is "next"
             return None
         return prayer.next_key(self._prayer_times(), datetime.now(), self._prayer_keys())
 
@@ -1311,11 +1311,12 @@ class CalendarWidget(QWidget):
             y += OCC_LH
 
     def _prayer_times(self):
+        """The times of the selected day (today, unless another day was picked)."""
         s = self.s
-        key = (self.today, s.prayer_city, s.prayer_method, s.prayer_lat, s.prayer_lng, s.prayer_tz)
+        key = (self.sel, s.prayer_city, s.prayer_method, s.prayer_lat, s.prayer_lng, s.prayer_tz)
         if getattr(self, "_pt_key", None) != key:
             _n, lat, lng, tz = self._prayer_loc()
-            self._pt_key, self._pt = key, prayer.times_for(self.today, lat, lng, tz, s.prayer_method)
+            self._pt_key, self._pt = key, prayer.times_for(self.sel, lat, lng, tz, s.prayer_method)
         return self._pt
 
     def _prayer_keys(self):
@@ -1334,6 +1335,14 @@ class CalendarWidget(QWidget):
         return prayer.location(s.prayer_city, (s.prayer_custom_name or tr("مکان دلخواه", "Custom place"),
                                                s.prayer_lat, s.prayer_lng, s.prayer_tz))
 
+    def _prayer_head(self):
+        """The line above the times: the place, and the date when it is not today."""
+        parts = [tr("اوقات شرعی", "Prayer times")]
+        if self.sel != self.today:
+            _y, m, d = calview.ymd(self.cal, self.sel, self.s.hijri_adjust)
+            parts.append(f"{calview.num(self.cal, d)} {calview.month_name(self.cal, m)}")
+        return "  ·  ".join(parts + [self._prayer_loc()[0]])
+
     def _draw_prayer(self, p, t):
         """One tile per time with its little sun / moon: mihrab arches in Yaqut and Firouzeh, rounded cards in the plain
         themes. The next time is highlighted."""
@@ -1343,9 +1352,10 @@ class CalendarWidget(QWidget):
         times = self._prayer_times()
         text, sub, col, second = qcolor(t.text), qcolor(t.sub), self._frame_col(t), self._second(t)
         keys = self._prayer_keys()
-        nxt = prayer.next_key(times, datetime.now(), keys) if self.today == date.today() else None
-        self._text(p, tr("اوقات شرعی", "Prayer times") + "  ·  " + self._prayer_loc()[0],
-                   make_font(13, QFont.Weight.DemiBold), sub, QRectF(r.left() + 4, r.top(), r.width() - 8, 20),
+        nxt = self._next_prayer()
+        head = self._prayer_head()
+        self._text(p, head, self._fit(head, 13, QFont.Weight.DemiBold, r.width() - 8),
+                   sub if self.sel == self.today else second, QRectF(r.left() + 4, r.top(), r.width() - 8, 20),
                    Qt.AlignmentFlag.AlignCenter)
         cw = (r.width() + 6) / len(keys)
         sun = QColor(0xE8, 0x94, 0x3A) if not t.dark else QColor(0xF2, 0xB8, 0x4B)
