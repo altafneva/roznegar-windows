@@ -5,7 +5,8 @@ import re
 from datetime import date, timedelta
 
 from PySide6.QtCore import QRectF, Qt, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QPainter, QPixmap
+from PySide6.QtGui import (QColor, QDesktopServices, QKeySequence, QPainter, QPixmap, QStandardItem,
+                           QStandardItemModel)
 from PySide6.QtWidgets import (QAbstractItemView, QBoxLayout, QButtonGroup, QCheckBox, QColorDialog, QComboBox,
                                QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
                                QHeaderView, QKeySequenceEdit, QLabel, QLineEdit, QListWidget,
@@ -1156,9 +1157,13 @@ class SettingsDialog(QDialog):
             grid.addWidget(cb, i // 2, i % 2)
         f1.addRow(tr("اوقات نمایش داده شده:", "Times shown:"), shown_box)
         self.city = QComboBox()
-        for i in range(len(prayer.CITIES)):
-            self.city.addItem(prayer.city_name(i), i)
-        self.city.addItem(tr("مکان دلخواه (مختصات)…", "Other place (enter coordinates)…"), -1)
+        places = QStandardItemModel(self.city)           # (100 single addItem calls take far longer than one model)
+        for i in list(range(len(prayer.CITIES))) + [-1]:
+            it = QStandardItem(prayer.city_name(i) if i >= 0
+                               else tr("مکان دلخواه (مختصات)…", "Other place (enter coordinates)…"))
+            it.setData(i, Qt.ItemDataRole.UserRole)
+            places.appendRow(it)
+        self.city.setModel(places)
         self.city.setEditable(True)                      # type to search the list
         self.city.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.city.completer().setFilterMode(Qt.MatchFlag.MatchContains)
@@ -1356,6 +1361,15 @@ class SettingsDialog(QDialog):
         else:
             k = len(s.sync_phones) + len(s.sync_pcs)
             b["sync"].set_sub(tr(f"وای‌فای • {fa(k)} دستگاه", f"Wi-Fi • {k} device(s)"))
+
+    def refresh_info(self):
+        """The window was made a while ago: bring the parts that do not come from the settings up to date."""
+        self._subs()
+        self._folder_label()
+        if hasattr(self, "sync"):
+            self._sync_status()
+        if hasattr(self, "pcs"):
+            self._pc_status()
 
     def _glass_row(self):
         on = self.ss.data.theme == "wall_glass"          # only the glass theme has something to tint

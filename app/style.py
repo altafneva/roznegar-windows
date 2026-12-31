@@ -331,6 +331,6 @@ def apply(app: QApplication, ss) -> None:
                 lambda *_: apply(app, ss) if getattr(ss.data, "ui_theme", "") == "system" else None)
         except Exception:
             pass
-    if _polish is None:
+    if _polish is None and getattr(app, "_nowheel", None) is None:      # (that filter paints the title bars as well)
         _polish = _DialogPolish(app)
         app.installEventFilter(_polish)

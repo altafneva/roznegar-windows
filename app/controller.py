@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import os
 import sys
+from dataclasses import asdict
 from datetime import date, datetime
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QColor, QCursor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from . import calview, i18n, look, style, themes, winapi
@@ -25,6 +26,8 @@ from .util import data_dir
 from .widget import CalendarWidget
 
 from . import APP_NAME_EN, APP_NAME_FA, __version__
+
+SPARE_AFTER = 2500      # ms of quiet before a settings window is made ahead of time
 
 
 def make_tray_icon(day_text: str, rim: str = "#D6BA78") -> QIcon:
@@ -127,6 +130,11 @@ class Controller(QObject):
 
         w.show()
         QTimer.singleShot(1500, self.check_reminders)      # also shows reminders missed while the app was closed
+        self._spare_settings = self._spare_key = None       # a settings window made ahead of time (it opens at once)
+        self._spare_timer = QTimer(self)
+        self._spare_timer.setSingleShot(True)
+        self._spare_timer.timeout.connect(self._make_spare)
+        self._spare_timer.start(SPARE_AFTER)
         self._notice_dlg = None
         self._notice_timer = QTimer(self)
         self._notice_timer.timeout.connect(self.check_hijri_notices)
@@ -182,7 +190,6 @@ class Controller(QObject):
     def _rebuild_tray_menu(self):
         if not self.tray:
             return
-        self.tray.setToolTip(tr(APP_NAME_FA, APP_NAME_EN))
         self._tray_menu = self.widget.build_menu()
         self.tray.setContextMenu(self._tray_menu)
 
@@ -191,12 +198,20 @@ class Controller(QObject):
             return
         today = date.today()
         dome = themes.effective_accent(self.ss.data, True) if themes.accent_from_wallpaper(self.ss.data) else "#D6BA78"
-        key = (today, self.ss.data.primary_cal, i18n.lang(), dome)
+        key = (today, self.ss.data.primary_cal, i18n.lang(), dome, self.ss.data.hijri_adjust)
         if key != self._tray_key:
             self._tray_key = key
             cal = self.ss.data.primary_cal
             day = calview.ymd(cal, today, self.ss.data.hijri_adjust)[2]
             self.tray.setIcon(make_tray_icon(calview.num(cal, day), dome))
+            self.tray.setToolTip(self.date_text(today))
+
+    def date_text(self, d: date) -> str:
+        """The day in all three calendars, the main one first: what the icon near the clock shows under the mouse."""
+        w = self.widget
+        cal = w.cal
+        return "\n".join([f"{w._weekday(cal, d)} {w._fmt_date(cal, d)[0]}"]
+                         + [w._fmt_date(c, d)[0] for c in calview.others(cal)] + [tr(APP_NAME_FA, APP_NAME_EN)])
 
     def _tray_clicked(self, reason):
         if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
@@ -329,11 +344,49 @@ class Controller(QObject):
         if self._settings_dlg is not None:
             self._show(self._settings_dlg)
             return
-        dlg = SettingsDialog(self)
+        dlg = self._take_spare() or SettingsDialog(self)
         dlg.changed.connect(self._settings_changed)
-        dlg.finished.connect(lambda *_: setattr(self, "_settings_dlg", None))
+        dlg.finished.connect(self._settings_closed)
         self._settings_dlg = dlg
         self._show(dlg)
+
+    def _settings_closed(self, *_):
+        self._settings_dlg = None
+        self._spare_timer.start(SPARE_AFTER)
+
+    # the settings window has some 200 parts: it is made while nothing happens, and used only if no setting changed since
+    def _settings_state(self):
+        d = asdict(self.ss.data)
+        for k in ("x", "y", "tile_x", "tile_y", "hijri_notice"):         # (not shown in the window)
+            d.pop(k, None)
+        a = QApplication.primaryScreen().availableGeometry()
+        return repr(d), i18n.lang(), (a.width(), a.height()), str(self.store.path), style.current_theme(), style.current_accent()
+
+    def _make_spare(self):
+        if self._settings_dlg is not None or self._spare_settings is not None:
+            return
+        w = self.widget
+        if (w._scroll_anim.isActive() or w._tile_anim.isActive() or w._ah_anim.isActive()
+                or QApplication.mouseButtons() != Qt.MouseButton.NoButton or QApplication.activePopupWidget() is not None
+                or w._tile_visible_rect().contains(QCursor.pos())):
+            self._spare_timer.start(SPARE_AFTER)               # the calendar is in use: later
+            return
+        self._spare_key = self._settings_state()
+        self._spare_settings = SettingsDialog(self)
+
+    def _drop_spare(self):
+        dlg, self._spare_settings, self._spare_key = self._spare_settings, None, None
+        if dlg is not None:
+            dlg.done(0)                                   # (lets go of the sync signals)
+            dlg.deleteLater()
+
+    def _take_spare(self):
+        if self._spare_settings is None or self._spare_key != self._settings_state():
+            self._drop_spare()
+            return None
+        dlg, self._spare_settings, self._spare_key = self._spare_settings, None, None
+        dlg.refresh_info()
+        return dlg
 
     def open_notes_manager(self):
         if self._manager_dlg is not None:
@@ -412,6 +465,8 @@ class Controller(QObject):
 
     def _look_changed(self):
         """Light <-> dark of the widget changed: the app's windows follow it (dialog look "same as the widget")."""
+        self._drop_spare()                                # (made in the old look; a new one follows when things are quiet)
+        self._spare_timer.start(SPARE_AFTER)
         style.apply(self.app, self.ss)
         self._update_tray()
         dlg = getattr(self, "_settings_dlg", None)
@@ -419,6 +474,8 @@ class Controller(QObject):
             dlg.sync_mode()
 
     def _settings_changed(self):
+        self._drop_spare()
+        self._spare_timer.start(SPARE_AFTER)
         lang_changed = self.ss.data.language != i18n.lang()
         if lang_changed:
             i18n.set_lang(self.ss.data.language)          # (the style below depends on the direction)
@@ -497,6 +554,8 @@ class Controller(QObject):
 
     def quit(self):
         self.widget._closing = True
+        self._spare_timer.stop()
+        self._drop_spare()
         self.ss.save()
         self.hotkey.shutdown()
         self.phonesync.stop()
