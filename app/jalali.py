@@ -1,6 +1,7 @@
 """Gregorian <-> Jalali (Solar Hijri) conversion (port of the jalaali algorithm)."""
 import math
 from datetime import date
+from functools import lru_cache
 
 _BREAKS = [-61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181, 1210, 1635, 2060,
            2097, 2192, 2262, 2324, 2394, 2456, 3178]
@@ -14,6 +15,7 @@ def _from_jdn(jdn: int) -> date:
     return date.fromordinal(jdn - 1721425)
 
 
+@lru_cache(maxsize=512)
 def _jal_cal(jy: int):
     gy = jy + 621
     leap_j = -14
@@ -39,6 +41,7 @@ def _jal_cal(jy: int):
     return leap, gy, march
 
 
+@lru_cache(maxsize=4096)            # (a month with many repeating notes asks for the same days thousands of times)
 def to_jalali(d: date):
     """Return (year, month, day) in the Jalali calendar."""
     jy = d.year - 621

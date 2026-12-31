@@ -81,6 +81,21 @@ def lattice(p: QPainter, r: QRectF, color: QColor, stroke=0.8, cell=34.0, fade=N
     if r.width() <= 0 or r.height() <= 0:
         return
     dpr = p.device().devicePixelRatioF() if p.device() is not None else 1.0
+    key = (color.rgba(), stroke, cell, dpr, round(r.width(), 2), round(r.height(), 2), round(r.left() % cell, 2),
+           round(r.top() % cell, 2), fade)
+    layer = _lattices.get(key)
+    if layer is None:
+        layer = _lattice_picture(r, color, stroke, cell, fade, dpr)
+        if len(_lattices) >= 16:                 # (a month uses a handful; old themes and sizes are dropped)
+            _lattices.pop(next(iter(_lattices)))
+        _lattices[key] = layer
+    p.drawPixmap(r.topLeft(), layer)
+
+
+_lattices = {}
+
+
+def _lattice_picture(r, color, stroke, cell, fade, dpr) -> QPixmap:
     tile = _tile(color, stroke, cell, dpr)
     layer = QPixmap(max(1, math.ceil(r.width() * dpr)), max(1, math.ceil(r.height() * dpr)))
     layer.setDevicePixelRatio(dpr)
@@ -101,7 +116,7 @@ def lattice(p: QPainter, r: QRectF, color: QColor, stroke=0.8, cell=34.0, fade=N
         q.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
         q.fillRect(QRectF(0, 0, w, h), QBrush(g))
     q.end()
-    p.drawPixmap(r.topLeft(), layer)
+    return layer
 
 
 def crescent(p: QPainter, cx, cy, r, color: QColor, shine: QColor, thin=True):

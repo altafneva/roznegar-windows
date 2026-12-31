@@ -72,6 +72,57 @@ def main():
         notes_mod.NoteStore.matches, os.path.getmtime = orig_match, orig_mtime
     w._hover = None
 
+    # --- 1.6.6: a button under the mouse only gets a tint; choosing a day leaves the picture of the events as it is
+    w.grab()
+    pm, plain = w._layer_pm, w.grab().toImage()
+    for name in ("next", "prev", "gear", "mode"):
+        w._hover = name
+        assert w.grab().toImage() != plain, f"no sign that the mouse is on {name}"
+        assert w._layer_pm is pm, "hovering a button redrew the whole calendar"
+    w._hover = None
+    assert w.grab().toImage() == plain
+    draws = []
+    orig_draw = type(w)._draw_events
+    type(w)._draw_events = lambda self, *a: (draws.append(1), orig_draw(self, *a))[1]
+    try:
+        w.select_day(w._cells[8][1])
+        w.grab()
+        assert w._layer_pm is not pm and not draws, "choosing a day drew the events again"
+        assert len(w._ev_rects) == len(w._events) > 0
+        w.shift_month(1)
+        w.grab()
+        assert len(draws) == 1
+    finally:
+        type(w)._draw_events = orig_draw
+    w.go_today()
+    w.grab()
+
+    # --- 1.6.6: the settings window is made ahead of time, and only used while it is still right
+    w._tile_visible_rect = lambda: QRect(-50, -50, 1, 1)       # (the mouse is not on the calendar)
+    ctrl._make_spare()
+    spare = ctrl._spare_settings
+    assert spare is not None and not spare.isVisible()
+    store.add(today, "added after the window was made")
+    ctrl.open_settings()
+    assert ctrl._settings_dlg is spare and spare.isVisible() and ctrl._spare_settings is None
+    shown = spare._page_buttons["notes"]
+    assert str(len(store.notes)) in "".join(str(int(c)) if c.isdigit() else c for c in shown.s.text()), shown.s.text()
+    spare.close()
+    assert ctrl._settings_dlg is None
+    ctrl._make_spare()
+    old = ctrl._spare_settings
+    s.locked = not s.locked                                    # changed outside the window: an old one must not open
+    ctrl.open_settings()
+    assert ctrl._settings_dlg is not old
+    ctrl._settings_dlg.close()
+    s.locked = not s.locked
+    ctrl._make_spare()
+    ctrl._settings_changed()
+    assert ctrl._spare_settings is None
+    del w._tile_visible_rect
+    lines = ctrl.date_text(today).split("\n")
+    assert len(lines) == 4 and w._fmt_date("solar", today)[0] in lines[0], lines
+
     # --- a repaint is quick (generous bound; a slow machine still passes)
     t0 = time.perf_counter()
     for _ in range(20):

@@ -1,17 +1,18 @@
 """The desktop widget (frameless, draggable, frosted-glass look)."""
 from __future__ import annotations
 
+import math
 import os
 import time
 from datetime import date, datetime, timedelta
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QColor, QCursor, QFont, QFontMetrics, QImage, QInputDevice, QLinearGradient, QPainter,
-                           QPainterPath, QPen, QPixmap)
+from PySide6.QtGui import (QColor, QCursor, QFont, QFontMetrics, QImage, QImageIOHandler, QImageReader, QInputDevice,
+                           QLinearGradient, QPainter, QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import (QDialog, QApplication, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene,
                                QMenu, QWidget)
 
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 
 from . import APP_NAME_EN, APP_NAME_FA
 from . import calview, holidays, i18n, look, occasions, prayer, winapi
@@ -30,6 +31,7 @@ RADIUS = 28
 MAX_EVENT_LINES = 8          # the window grows with the events up to this many lines; the rest is reached by scrolling
 WHEEL_STEP = 96              # how far one notch of the mouse wheel scrolls
 EVENT_LH = 25
+EV_LEAD = 6        # the picture of the events starts this far above their dividing line
 OCC_LH = 24        # one line of the day's occasions box
 TILE_SMALL, TILE_BIG = 96, 256          # tile mode sizes (Explorer's "large" / "extra large" icons)
 TILE_DWELL = 0.15                       # seconds the mouse must rest on the tile before it opens
@@ -131,6 +133,7 @@ class CalendarWidget(QWidget):
 
     def __init__(self, settings_store, note_store):
         super().__init__(None)
+        self._paint_theme = None              # the theme while the calendar picture is being drawn
         self.ss = settings_store
         self.store = note_store
         self.today = date.today()
@@ -186,6 +189,9 @@ class CalendarWidget(QWidget):
         self._layer_key = None
         self._layer_pm = None
         self._layer_data = ([], [], {})
+        self._ev_key = None              # the list of events is a picture of its own: choosing a day leaves it as it is
+        self._ev_pm = None
+        self._ev_data = []
         self._in_layer = False
         self._tile_px_last = 0
         self._tile_active = self._tile_on()
@@ -255,6 +261,8 @@ class CalendarWidget(QWidget):
 
     @property
     def theme(self):
+        if self._paint_theme is not None:          # while the picture is drawn: worked out once, not for every text
+            return self._paint_theme
         _n, lat, lng, tz = self._prayer_loc()
         themes.set_location(lat, lng, tz)
         if themes.follows_wall(self.s.theme):
@@ -821,7 +829,7 @@ class CalendarWidget(QWidget):
             return self._cover
         if key == getattr(self, "_cover_fail_key", None):
             return None                           # this file could not be read: do not try again on every repaint
-        img = QImage(path)
+        img = self._read_wallpaper(path, scr)
         if img.isNull():
             self._cover_fail_key = key            # (a new date or a wallpaper change tries again)
             return None
@@ -836,6 +844,20 @@ class CalendarWidget(QWidget):
         self._cover_key = key
         self._cover_scr = (w, h)
         return self._cover
+
+    @staticmethod
+    def _read_wallpaper(path, scr) -> QImage:
+        """The wallpaper file. A JPEG much larger than the screen is read at a smaller size (several times quicker)."""
+        rd = QImageReader(path)
+        rd.setAutoTransform(True)
+        size = rd.size()
+        if (bytes(rd.format()) == b"jpeg" and size.isValid()
+                and rd.transformation() == QImageIOHandler.Transformation.TransformationNone):
+            k = max(scr.width() / size.width(), scr.height() / size.height())
+            if k <= 0.75:
+                rd.setScaledSize(QSize(math.ceil(size.width() * k), math.ceil(size.height() * k)))
+        img = rd.read()
+        return img if not img.isNull() else QImage(path)
 
     def _blurred_cover(self, cover):
         """Blurred copy of the whole wallpaper, made once at a quarter of the size (fast), reused when moving/resizing."""
@@ -956,8 +978,7 @@ class CalendarWidget(QWidget):
         """The calendar (everything above the background) drawn once into a picture at full screen resolution.
         It is drawn again only when something it shows changes; hover and animation frames just copy it."""
         dpr = self.devicePixelRatioF()
-        nav_hover = self._hover if isinstance(self._hover, str) and self._hover != "bar" else None
-        key = (self._layer_gen, self.store.rev, nav_hover, self._next_prayer(), self.today, self.sel, self.vy,
+        key = (self._layer_gen, self.store.rev, self._next_prayer(), self.today, self.sel, self.vy,
                self.vm, dpr, self._full_w, self._layer_h, self.sc, t, self._accent().name())
         if key != self._layer_key or self._layer_pm is None:
             pm = QPixmap(max(1, round(self._full_w * dpr)), max(1, round(self._layer_h * dpr)))
@@ -970,15 +991,60 @@ class CalendarWidget(QWidget):
             q.scale(self.sc, self.sc)
             self._cells, self._ev_rects, self._nav = [], [], {}
             self._in_layer = True
+            self._paint_theme = t
             try:
                 self._draw_full(q, t)
+                ev_pm, ev_top, self._ev_rects = self._events_picture(t, dpr)
+                q.resetTransform()                       # copied 1:1, so the text stays as sharp as if drawn here
+                q.drawPixmap(QPointF(0, ev_top / dpr), ev_pm)
             finally:
                 self._in_layer = False
+                self._paint_theme = None
                 q.end()
             self._layer_pm = pm
             self._layer_data = (list(self._cells), list(self._ev_rects), dict(self._nav))
             self._layer_key = key
         return self._layer_pm, self._layer_data
+
+    def _events_picture(self, t, dpr):
+        """(picture, its top in screen pixels, click areas) of the month's events. It starts EV_LEAD above their dividing
+        line and is drawn again only when the list itself or its colours change, not when another day is selected."""
+        top = math.floor((self._ev_y - EV_LEAD) * self.sc * dpr)
+        key = ([astuple(ev) for ev in self._events], t, dpr, self.sc, self._ev_y, self._layer_h, self.today, self.cal,
+               self.mirror, i18n.lang(), self.s.hijri_adjust, self.s.note_color)
+        if key != self._ev_key or self._ev_pm is None:
+            size = QSize(max(1, round(self._full_w * dpr)), max(1, round(self._layer_h * dpr) - top))
+            pm, self._ev_pm = self._ev_pm, None                # the same picture is used again when it has the right size
+            if pm is None or pm.size() != size:
+                pm = QPixmap(size)
+            pm.setDevicePixelRatio(dpr)
+            pm.fill(Qt.GlobalColor.transparent)
+            q = QPainter(pm)
+            q.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            q.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+            q.translate(0, -top / dpr)
+            q.scale(self.sc, self.sc)
+            keep, self._ev_rects = self._ev_rects, []
+            try:
+                self._draw_events(q, t)
+                self._ev_data = self._ev_rects
+            finally:
+                self._ev_rects = keep
+                q.end()
+            self._ev_pm, self._ev_key = pm, key
+        return self._ev_pm, top, list(self._ev_data)
+
+    def _nav_tint(self, p, t):
+        """The button under the mouse: a light tint over the finished picture (which is not drawn again for it)."""
+        r = self._nav.get(self._hover)
+        if r is None or self._hover == "title":
+            return
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(orn.alpha(self._frame_col(t), 0.22))
+        if self._hover == "today":
+            p.drawRoundedRect(r, 11, 11)
+        else:
+            p.drawEllipse(r.center(), 16, 16)
 
     def _paint_layer(self, p, t, off, hover):
         """Copy the visible part of the calendar picture to `off`; the hovered day's tint goes underneath it. The inner
@@ -1010,6 +1076,10 @@ class CalendarWidget(QWidget):
                     p.restore()
                     break
         p.drawPixmap(top, pm)
+        if hover and isinstance(h, str) and h != "bar":
+            p.translate(top)
+            p.scale(self.sc, self.sc)
+            self._nav_tint(p, t)
         p.restore()
         p.save()
         p.translate(off)
@@ -1030,8 +1100,7 @@ class CalendarWidget(QWidget):
         self._draw_prayer(p, t)
         self._draw_title(p, t)
         self._draw_grid(p, t)
-        self._draw_occasions(p, t)
-        self._draw_events(p, t)
+        self._draw_occasions(p, t)          # (the events below are a picture of their own: _events_picture)
 
     # the gold design (1.4) -------------------------------------------------------
     def _gold(self, t) -> QColor:
@@ -1260,10 +1329,6 @@ class CalendarWidget(QWidget):
             rect = self.mr(QRectF(x - 17, cy - 17, 34, 34))
             self._nav[name] = rect
             c = rect.center()
-            if self._hover == name:
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(orn.alpha(col, 0.20))
-                p.drawEllipse(rect)
             if name == "gear":
                 orn.gear(p, c.x(), c.y(), 10, col)
             elif t.dark:
@@ -1455,15 +1520,10 @@ class CalendarWidget(QWidget):
             self._nav[name] = self.mr(rect)
             c = self.mr(rect).center()
             d = -d if self.mirror else d
-            hov = self._hover == name
             if not t.ornate:
                 p.setPen(QPen(qcolor(t.line, 60), 1.0))
-                p.setBrush(orn.alpha(col, 0.25) if hov else qcolor(t.card))
+                p.setBrush(qcolor(t.card))
                 p.drawEllipse(c, 16, 16)
-            elif hov:
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(orn.alpha(col, 0.25))
-                p.drawEllipse(c, 15, 15)
             path = QPainterPath()
             path.moveTo(c.x() - 3.5 * d, c.y() - 7)
             path.lineTo(c.x() + 3.5 * d, c.y())
@@ -1512,9 +1572,8 @@ class CalendarWidget(QWidget):
         k = min(cell.width(), cell.height(), 42)
         rect = self.mr(QRectF(cell.center().x() - k / 2, cell.center().y() - k / 2, k, k))
         self._nav["today"] = rect
-        hov = self._hover == "today"
-        p.setPen(QPen(orn.alpha(col, 1.0 if hov else 0.75), 1.4))
-        p.setBrush(orn.alpha(col, 0.30 if hov else 0.12))
+        p.setPen(QPen(orn.alpha(col, 0.75), 1.4))
+        p.setBrush(orn.alpha(col, 0.12))
         p.drawRoundedRect(rect, 11, 11)
         c, r = rect.center(), 8.0
         p.setBrush(Qt.BrushStyle.NoBrush)
@@ -2129,6 +2188,11 @@ class CalendarWidget(QWidget):
         self._tk_dur = 0.30 if target > self._tk else 0.26
         self._tile_anim.start()
 
+    def _prepare_open(self):
+        """The mouse is on the tile: draw the calendar now, so that the first frames of the animation do not wait for it."""
+        if self._tile_on() and self._tk <= 0.0:
+            self._layer(self.theme)
+
     def _tile_open(self):
         if not self._tile_on() or self.user_hidden:
             return
@@ -2192,6 +2256,7 @@ class CalendarWidget(QWidget):
                     self._tile_open()                                # the mouse came back while it was closing
                 elif self._t_hover is None:
                     self._t_hover = time.monotonic()
+                    self._prepare_open()
                 elif time.monotonic() - self._t_hover >= TILE_DWELL:
                     self._tile_open()
             else:
